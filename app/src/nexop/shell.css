@@ -141,3 +141,7 @@ kbd { font-family: var(--font-mono); font-size: 12px; background: var(--surface)
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 table.lib { width: 100%; border-collapse: collapse; }
 table.lib td, table.lib th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+
+/* Phone: Emerald only, full screen, no tab bar */
+html.phone .bar { display: none; }
+html.phone body { margin: 0; }
