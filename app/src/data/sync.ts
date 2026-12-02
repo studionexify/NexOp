@@ -341,8 +341,11 @@ export async function initSync() {
   });
 }
 export async function cloudSignIn(username: string, password: string) {
+  if (/\s/.test(username.trim()) && !username.includes("@")) return "Usernames have no spaces (for example ankit.panchal). Use your login name, not your full name.";
   const { error } = await (await client()).auth.signInWithPassword({ email: toEmail(username), password });
-  return error ? (error.message.includes("Invalid") ? "Username or password is wrong" : error.message) : null;
+  if (!error) return null;
+  if (/api key/i.test(error.message)) return "This build has the wrong cloud key (VITE_SUPABASE_ANON_KEY in the Cloudflare build settings).";
+  return error.message.includes("Invalid") ? "Username or password is wrong" : error.message;
 }
 /** Signing out also clears this device's copy, so a shared iPad never shows the previous person's data. */
 export async function cloudSignOut() {
