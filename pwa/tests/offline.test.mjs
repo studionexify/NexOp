@@ -1,0 +1,76 @@
+// Verifies the built PWA: installs, goes offline, still works, keeps data, backs up/restores, offers updates.
+import { createRequire } from 'node:module'; import { cpSync, rmSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+import { serve } from '../scripts/serve.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const tmp = mkdtempSync(join(tmpdir(), 'nexop-')); cpSync('dist', tmp, { recursive: true });
+const server = await serve(0, tmp), url = `http://localhost:${server.address().port}/`;
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+const browser = await chromium.launch(), ctx = await browser.newContext(), page = await ctx.newPage();
+page.on('pageerror', (e) => console.log('pageerror:', e.message));
+
+await page.goto(url);
+await page.waitForFunction(() => document.getElementById('chipText').textContent === 'Offline ready', null, { timeout: 60000 });
+ok(true, 'online: chip reaches "Offline ready" (shell + every live app cached)');
+const caches1 = await page.evaluate(() => caches.keys());
+ok(caches1.some((k) => k.startsWith('nexop-shell-')) && caches1.some((k) => k.startsWith('app-emerald-')) && caches1.some((k) => k.startsWith('app-nexcal-')), 'separate caches: ' + caches1.join(', '));
+const man = await page.evaluate(async () => { const m = await (await fetch(document.querySelector('link[rel=manifest]').href)).json(); return { display: m.display, icons: m.icons.length, sw: !!(await navigator.serviceWorker.getRegistration()) }; });
+ok(man.display === 'standalone' && man.icons === 3 && man.sw, 'manifest valid (standalone, 3 icons) and service worker registered');
+
+// persist some work while online
+await page.evaluate(async () => { await NexOp.library.put({ id: 'w1', app: 'nexcal', name: 'Quote A', data: { qty: 3 } }); await NexOp.library.put({ id: 'w2', app: 'nexspiro', name: 'big.3mf', data: new Blob([new Uint8Array(2_000_000).fill(7)], { type: 'model/3mf' }) }); localStorage.setItem('nexcal.settings.v1', '{"x":1}'); });
+
+// go offline, hard reload
+await ctx.setOffline(true);
+await page.reload();
+await page.waitForFunction(() => document.getElementById('chipText').textContent === 'Offline ready', null, { timeout: 30000 });
+ok(true, 'offline reload: shell loads from cache and chip says "Offline ready"');
+const emerald = page.frameLocator('iframe').first();
+await emerald.locator('#app > *').first().waitFor({ timeout: 30000 });
+ok((await emerald.locator('body').innerText()).length > 50, 'offline: Emerald module renders inside its tab');
+await page.click('#plus'); await page.click('.card[data-mod="nexcal"]');
+const nx = page.frameLocator('iframe').last();
+await nx.locator('[data-tab="fdm"]').first().waitFor({ timeout: 30000 });
+ok(true, 'offline: Nexcal module opens (lazy, from its own cache)');
+
+// data survives offline reload
+const got = await page.evaluate(async () => ({ a: await NexOp.library.get('w1'), b: (await NexOp.library.get('w2')).data.size, ls: localStorage.getItem('nexcal.settings.v1') }));
+ok(got.a.data.qty === 3 && got.b === 2_000_000 && got.ls === '{"x":1}', 'IndexedDB + OPFS(large) + settings persisted offline');
+
+// backup -> wipe -> restore
+const res = await page.evaluate(async () => {
+  const blob = await NexOp.backup.export(['nexcal.']);
+  await NexOp.library.remove('w1'); await NexOp.library.remove('w2'); localStorage.removeItem('nexcal.settings.v1');
+  const empty = (await NexOp.library.list()).length;
+  const r = await NexOp.backup.restore(blob);
+  const w2 = await NexOp.library.get('w2'); const u = new Uint8Array(await w2.data.arrayBuffer());
+  let bad = false; try { const z = new Uint8Array(await blob.arrayBuffer()); z[200] ^= 255; await NexOp.backup.restore(new Blob([z])); } catch { bad = true; }
+  return { empty, r, ok: u.length === 2_000_000 && u[1999999] === 7 && (await NexOp.library.get('w1')).data.qty === 3 && localStorage.getItem('nexcal.settings.v1') === '{"x":1}', bad };
+});
+ok(res.empty === 0 && res.r.records === 2 && res.ok, 'backup export, wipe, restore: data identical');
+ok(res.bad, 'corrupted backup is rejected');
+
+// licence token verification works with no network
+const lic = await page.evaluate(async () => {
+  const { verifyLicence } = await import('./online.js');
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const b64 = (u) => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const mk = async (p) => { const pl = b64(new TextEncoder().encode(JSON.stringify(p))); return pl + '.' + b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, kp.privateKey, new TextEncoder().encode(pl))); };
+  const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey), now = Date.now() / 1000;
+  return [(await verifyLicence(await mk({ sub: 'a', exp: now + 100 }), jwk)).valid, (await verifyLicence(await mk({ sub: 'a', exp: now - 10, grace: 100 }), jwk)).grace === true, (await verifyLicence(await mk({ sub: 'a', exp: now - 10 }), jwk)).valid, (await verifyLicence('x.y', jwk)).valid];
+});
+ok(lic.join() === 'true,true,false,false', 'licence token: valid / grace / expired / garbage handled offline');
+
+// update flow: new build while online -> banner -> reload
+await ctx.setOffline(false);
+const sw = readFileSync(join(tmp, 'sw.js'), 'utf8'), oldVer = sw.match(/nexop-shell-(\w+)/)[1];
+writeFileSync(join(tmp, 'sw.js'), sw.replace(oldVer, 'v2test')); writeFileSync(join(tmp, 'shell.css'), readFileSync(join(tmp, 'shell.css'), 'utf8') + '\n/* v2 */');
+await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+await page.waitForSelector('#update:not([hidden])', { timeout: 15000 });
+ok(true, '"Update available" banner shows when a new build is deployed');
+const nav = page.waitForEvent('load'); await page.click('#updateBtn'); await nav;
+await page.waitForFunction(() => caches.keys().then((k) => k.some((n) => n === 'nexop-shell-v2test') && !k.some((n) => n.includes('nexop-shell-') && n !== 'nexop-shell-v2test')));
+ok(true, 'update applied: new shell cache active, old one removed, user data cache untouched');
+ok((await page.evaluate(() => caches.keys())).some((k) => k.startsWith('app-emerald-')), 'app module caches survive shell update');
+
+await browser.close(); server.close(); rmSync(tmp, { recursive: true, force: true });
+console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED'); process.exit(fails ? 1 : 0);

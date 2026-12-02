@@ -1,0 +1,2 @@
+{ "name": "nexop-pwa", "private": true, "type": "module",
+  "scripts": { "build": "node scripts/build.mjs", "serve": "node scripts/serve.mjs", "test": "npm run build && node tests/offline.test.mjs" } }
