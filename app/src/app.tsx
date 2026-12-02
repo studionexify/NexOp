@@ -46,8 +46,8 @@ const routes: [string, any][] = [
   ["/workshop/consumption", L(ws, "ConsumptionLog")],
   ["/workshop/prices", L(ws, "Prices")],
   ["/calculator/settings", L(calc, "PricingSettings")],
-  ["/settings/integrations", L(g, "Integrations")],
-  ["/settings/rates", L(g, "Rates")],
+  ["/settings/integrations", L(g, "SettingsPage")],
+  ["/settings/rates", L(g, "SettingsPage")],
   ["/alerts", L(g, "Alerts")],
   ["/work/bulk", D(() => import("./routes/work/Bulk"))],
   ["/work/failures", D(() => import("./routes/work/Failures"))],
@@ -70,9 +70,9 @@ const routes: [string, any][] = [
   ["/todo", L(() => import("./routes/Todo"), "Todo")],
   ["/logs", L(g, "Logs")],
   ["/bin", L(g, "Bin")],
-  ["/settings", L(g, "Profile")],
-  ["/settings/users", L(g, "Users")],
-  ["/settings/business", L(g, "Business")],
+  ["/settings", L(g, "SettingsPage")],
+  ["/settings/users", L(g, "SettingsPage")],
+  ["/settings/business", L(g, "SettingsPage")],
 ];
 
 function NotFound() {

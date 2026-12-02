@@ -124,7 +124,7 @@ function TopBar() {
         </div>
         <label class="hidden md:flex flex-1 min-w-0 max-w-[320px] h-8 bg-c0 rounded-full items-center gap-1.5 px-3 text-c2">
           <Icon name="search" size={13} />
-          <input id="global-search" type="search" enterKeyHint="search" value={searchQ.value} onInput={(e) => { searchQ.value = (e.target as HTMLInputElement).value; if (path !== "/search") route("/search"); }} class="flex-1 bg-transparent outline-none text-c4 placeholder:text-c2 text-[13px] min-w-0" placeholder="Search" aria-label="Search" />
+          <input id="global-search" name="q" type="search" autocomplete="off" enterKeyHint="search" value={searchQ.value} onInput={(e) => { searchQ.value = (e.target as HTMLInputElement).value; if (path !== "/search") route("/search"); }} class="flex-1 bg-transparent outline-none text-c4 placeholder:text-c2 text-[13px] min-w-0" placeholder="Search" aria-label="Search" />
           <kbd class="hidden lg:inline text-[10px] text-c2 border border-line rounded px-1 font-sans">⌘K</kbd>
         </label>
         <div class="ml-auto flex items-center gap-0 md:gap-1 shrink-0">
