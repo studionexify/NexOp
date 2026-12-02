@@ -1,0 +1,8 @@
+// Cloudflare Workers static assets: no Worker code, files only. Deploy with `npm run deploy` (see README).
+{
+  "name": "nexop",
+  "compatibility_date": "2026-10-01",
+  // not_found_handling stays "none" on purpose: a missing app file must be a real 404, never index.html,
+  // otherwise the service worker could cache a page where an app file should be.
+  "assets": { "directory": "./dist", "not_found_handling": "none" }
+}

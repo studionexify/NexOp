@@ -1,0 +1,17 @@
+{
+ "name": "NexOp",
+ "short_name": "NexOp",
+ "id": "/",
+ "description": "NexOp: Emerald and the Nexify tools in one workspace. Works offline once installed.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "launch_handler": { "client_mode": ["focus-existing", "auto"] },
+ "background_color": "#0e1110",
+ "theme_color": "#151918",
+ "icons": [
+  { "src": "./icons/nexop-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+  { "src": "./icons/nexop-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+  { "src": "./icons/nexop-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+ ]
+}

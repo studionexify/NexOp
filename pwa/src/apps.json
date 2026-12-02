@@ -1,0 +1,73 @@
+[
+ {
+  "id": "emerald",
+  "name": "Emerald",
+  "desc": "Backend operations: orders, production queue, QC, dispatch.",
+  "status": "live",
+  "heavy": false,
+  "src": "../../artifact/emerald.html",
+  "entry": "emerald.html",
+  "storagePrefixes": [
+   "emerald:"
+  ]
+ },
+ {
+  "id": "nexcal",
+  "name": "Nexcal / Nexres",
+  "desc": "Pricing engines for FDM and resin.",
+  "status": "live",
+  "heavy": true,
+  "src": "../../artifact/nexcal.html",
+  "entry": "nexcal.html",
+  "storagePrefixes": [
+   "nexcal."
+  ]
+ },
+ {
+  "id": "nexspiro",
+  "name": "NexSpiro",
+  "desc": "3D-printing slicer. Slicing, nesting and analysis run in Web Workers.",
+  "status": "live",
+  "heavy": true,
+  "src": "../../../studionexify/nexspiro/dist",
+  "entry": "index.html",
+  "storagePrefixes": [
+   "nexspiro."
+  ]
+ },
+ {
+  "id": "render",
+  "name": "Render Engine",
+  "desc": "Product renders.",
+  "status": "planned",
+  "heavy": true
+ },
+ {
+  "id": "modeller",
+  "name": "Model Maker",
+  "desc": "Parametric model generator.",
+  "status": "planned",
+  "heavy": true
+ },
+ {
+  "id": "nexder",
+  "name": "Nexder",
+  "desc": "Design and SKU catalog.",
+  "status": "planned",
+  "heavy": false
+ },
+ {
+  "id": "nexlog",
+  "name": "Nexlog",
+  "desc": "Catalog maker.",
+  "status": "planned",
+  "heavy": false
+ },
+ {
+  "id": "finance",
+  "name": "Finance",
+  "desc": "Invoices, expenses, P&L and cash flow.",
+  "status": "planned",
+  "heavy": false
+ }
+]

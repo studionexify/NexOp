@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#151918">
+<title>NexOp</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+<div class="app">
+  <div class="banner" id="update" hidden><span>Update available.</span><button id="updateBtn">Reload to update</button></div>
+  <header class="bar">
+    <div class="strip" role="tablist" aria-label="Open tabs" id="strip"></div>
+    <button class="plus" id="plus" aria-label="New tab (Alt+T)" title="New tab (Alt+T)">+</button>
+    <div class="switcher" id="switcher">
+      <button class="switcher-btn" id="switcherBtn" aria-haspopup="true" aria-expanded="false"></button>
+      <div class="menu" id="menu" hidden></div>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn" id="install" hidden style="align-self:center;padding:3px 12px;margin-right:8px">Install app</button>
+    <div class="chip off" id="chip" role="status"><i></i><span class="c-text" id="chipText">Checking offline…</span></div>
+  </header>
+  <main class="panels" id="panels"></main>
+</div>
+<script type="module" src="shell.js"></script>
+</body>
+</html>
