@@ -17,10 +17,14 @@ const apps = JSON.parse(readFileSync(join(src, 'apps.json'), 'utf8')), pub = [];
 for (const a of apps) {
   const { src: appSrc, ...rest } = a;
   if (a.status === 'live') {
-    const from = resolve(src, appSrc);
-    if (!existsSync(from)) throw new Error(`App "${a.id}" source missing: ${from}`);
+    const from = resolve(src, process.env['NEXOP_SRC_' + a.id.toUpperCase()] || appSrc);
+    if (!existsSync(from)) { // source not built on this machine: ship the shell with the slot marked planned
+      if (process.env.STRICT) throw new Error(`App "${a.id}" source missing: ${from}`);
+      console.warn(`warning: "${a.id}" source missing (${from}); marked planned. Set NEXOP_SRC_${a.id.toUpperCase()}=<path> or STRICT=1 to fail.`);
+      rest.status = 'planned'; pub.push(rest); continue;
+    }
     const dir = join(out, 'apps', a.id); mkdirSync(dir, { recursive: true });
-    cpSync(from, join(dir, a.entry), { recursive: true });
+    if (statSync(from).isDirectory()) cpSync(from, dir, { recursive: true }); else cpSync(from, join(dir, a.entry));
     const files = statSync(from).isDirectory() ? walk(from).map((f) => relative(from, f)) : [a.entry];
     const version = hash(files.map((f) => readFileSync(join(dir, statSync(from).isDirectory() ? f : a.entry))));
     writeFileSync(join(dir, 'app-manifest.json'), JSON.stringify({ id: a.id, version, entry: a.entry, files }));

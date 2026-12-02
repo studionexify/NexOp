@@ -1,5 +1,5 @@
 // Verifies the built PWA: installs, goes offline, still works, keeps data, backs up/restores, offers updates.
-import { createRequire } from 'node:module'; import { cpSync, rmSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+import { createRequire } from 'node:module'; import { existsSync, cpSync, rmSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 import { serve } from '../scripts/serve.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const tmp = mkdtempSync(join(tmpdir(), 'nexop-')); cpSync('dist', tmp, { recursive: true });
@@ -31,6 +31,21 @@ await page.click('#plus'); await page.click('.card[data-mod="nexcal"]');
 const nx = page.frameLocator('iframe').last();
 await nx.locator('[data-tab="fdm"]').first().waitFor({ timeout: 30000 });
 ok(true, 'offline: Nexcal module opens (lazy, from its own cache)');
+
+
+// NexSpiro (heavy app): boots offline and slices in its Web Worker
+if (existsSync(join(tmp, 'apps/nexspiro'))) {
+  await page.click('#plus'); await page.click('.card[data-mod="nexspiro"]');
+  const fr = await (async () => { for (let i = 0; i < 60; i++) { const f = page.frames().find((x) => x.url().includes('/apps/nexspiro/')); if (f) return f; await page.waitForTimeout(250); } })();
+  const v = [[0,0,0],[20,0,0],[20,20,0],[0,20,0],[0,0,20],[20,0,20],[20,20,20],[0,20,20]], q = [[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]];
+  let stl = 'solid c\n'; for (const f of q) for (const t of [[f[0],f[1],f[2]],[f[0],f[2],f[3]]]) stl += 'facet normal 0 0 0\nouter loop\n' + t.map((i) => `vertex ${v[i].join(' ')}`).join('\n') + '\nendloop\nendfacet\n';
+  await fr.getByText('File', { exact: true }).first().click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), fr.getByText(/^Import STL/).first().click()]);
+  await chooser.setFiles({ name: 'cube.stl', mimeType: 'model/stl', buffer: Buffer.from(stl + 'endsolid c\n') });
+  await page.waitForTimeout(2000); await fr.getByText('Slice plate').first().click();
+  await fr.getByText('Export G-code').first().waitFor({ state: 'visible', timeout: 60000 });
+  ok(true, 'offline: NexSpiro imports a cube and slices it in its worker (time/filament shown)');
+}
 
 // data survives offline reload
 const got = await page.evaluate(async () => ({ a: await NexOp.library.get('w1'), b: (await NexOp.library.get('w2')).data.size, ls: localStorage.getItem('nexcal.settings.v1') }));

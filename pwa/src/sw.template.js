@@ -13,7 +13,7 @@ self.addEventListener('fetch', (e) => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin) return;
   if (u.pathname.endsWith('/app-manifest.json') || u.pathname.endsWith('/online.config.json')) {
-    e.respondWith(fetch(r).catch(() => caches.match(r, { ignoreSearch: true }).then((h) => h || new Response('', { status: 504 }))));
+    e.respondWith(fetch(r).catch(() => caches.match(r, { ignoreSearch: true }).then((h) => h || new Response('', { status: 404 }))));
     return;
   }
   e.respondWith((async () => {

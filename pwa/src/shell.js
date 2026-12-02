@@ -29,6 +29,7 @@ export async function ensureApp(id) {
     appCache[id] = 'loading'; paintChip();
     const name = `app-${id}-${man.version}`, c = await caches.open(name);
     await c.addAll(man.files.map((f) => `apps/${id}/${f}`));
+    await c.put(new URL(`apps/${id}/app-manifest.json`, location.href).href, new Response(JSON.stringify(man))); // offline fallback for the version check
     await c.put('__complete', new Response('ok'));
     for (const n of await caches.keys()) if (n.startsWith('app-' + id + '-') && n !== name) await caches.delete(n);
     appCache[id] = 'ready';
