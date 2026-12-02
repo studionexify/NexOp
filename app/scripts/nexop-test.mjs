@@ -20,6 +20,7 @@ writeFileSync(join(tmp, 'apps/demo/app-manifest.json'), JSON.stringify({ id: 'de
 const server = await serve(0, tmp), url = `http://localhost:${server.address().port}/`;
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const browser = await chromium.launch(), ctx = await browser.newContext(), page = await ctx.newPage();
+await page.addInitScript(() => { if (!localStorage.getItem('legacy-seeded')) { localStorage.setItem('legacy-seeded', '1'); localStorage.setItem('emerald:users', JSON.stringify([{ id: 'u1', name: 'Owner', email: 'owner@studionexify.com', role: 'owner', pass: 'hold', active: true, login: true, job: 'Owner' }])); localStorage.setItem('emerald:session', JSON.stringify({ userId: 'u1', at: 1 })); } });
 page.on('pageerror', (e) => console.log('pageerror:', e.message));
 
 await page.goto(url);
@@ -41,8 +42,29 @@ ok(true, 'offline reload: shell loads from cache and chip says "Offline ready"')
 const emerald = page.frameLocator('iframe').first();
 await emerald.locator('#app > *').first().waitFor({ timeout: 30000 });
 ok((await emerald.locator('body').innerText()).length > 50, 'offline: Emerald module renders inside its tab');
+// first run: old logins are wiped, the owner creates the first one, then sign-in works with it
+await emerald.getByText('Welcome to Emerald').waitFor({ timeout: 20000 }).catch(async (e) => { console.log('FRAME TEXT:', (await emerald.locator('body').innerText()).slice(0, 300), await page.evaluate(() => JSON.stringify([localStorage.getItem('emerald:ownerSetup'), localStorage.getItem('emerald:users')]))); throw e; });
+ok(true, 'first run asks to create the owner (old built-in login and old users were deleted)');
+await emerald.getByLabel('Your name').fill('Test Owner'); await emerald.getByLabel('Email (your login name)').fill('boss@example.com');
+await emerald.getByLabel('Password (8 or more characters)').fill('correct-horse'); await emerald.getByLabel('Password again').fill('correct-horse');
+await emerald.getByRole('button', { name: 'Create owner login' }).click();
+await emerald.getByText('Welcome to Emerald').waitFor({ state: 'detached', timeout: 20000 });
+await page.waitForTimeout(1500);
+ok(!(await emerald.locator('body').innerText()).match(/Welcome to Emerald|Password/i), 'owner created: Emerald opens');
+await page.reload(); await page.waitForTimeout(2500);
+ok(!(await page.frameLocator('iframe').first().locator('body').innerText()).match(/Welcome to Emerald|Sign in/i), 'after a reload: still signed in');
+await page.evaluate(() => localStorage.setItem('emerald:session', 'null')); await page.reload(); await page.waitForTimeout(2500);
+const fr1 = page.frameLocator('iframe').first();
+await fr1.getByLabel('Email').fill('boss@example.com'); await fr1.getByLabel('Password').fill('wrong-password'); await fr1.getByRole('button', { name: 'Sign in' }).click();
+await fr1.getByText('Email or password is wrong').waitFor({ timeout: 10000 });
+ok(true, 'wrong password is refused');
+await fr1.getByLabel('Password').fill('correct-horse'); await fr1.getByRole('button', { name: 'Sign in' }).click();
+await fr1.getByRole('button', { name: 'Sign in' }).waitFor({ state: 'detached', timeout: 10000 });
+ok(true, 'the owner login created on first run signs in');
+await page.waitForTimeout(1500); // saves are batched
+
 await page.click('#plus'); await page.click('.card[data-mod="nexcal"]');
-await page.frameLocator('iframe').last().frameLocator('iframe').locator('[data-tab="fdm"]').first().waitFor({ timeout: 30000 });
+await page.frameLocator('iframe').last().frameLocator('iframe').locator('[data-tab="fdm"]').first().waitFor({ timeout: 30000 }).catch(async (e) => { console.log('NEXCAL FRAME:', (await page.frameLocator('iframe').last().locator('body').innerText()).slice(0, 300).replace(/\n/g, ' | ')); throw e; });
 ok(true, 'offline: Nexcal (new skin) opens inside Emerald\'s calculator route');
 
 

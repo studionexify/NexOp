@@ -10,6 +10,8 @@ import { storageFailed } from "./data/store";
 const slowCheck = signal(false);
 if (cloudEnabled) setTimeout(() => (slowCheck.value = true), 5000);
 import { SignIn } from "./frame/SignIn";
+import { OwnerSetup } from "./frame/OwnerSetup";
+import { LocalSignIn } from "./frame/LocalSignIn";
 
 const L = <T extends Record<string, any>>(load: () => Promise<T>, name: keyof T) => lazy(() => load().then((m) => m[name]));
 const D = (load: () => Promise<{ default: any }>) => lazy(() => load().then((m) => m.default));
@@ -84,12 +86,16 @@ function NoAccess() {
   return <Page title="No access"><Empty title="Your role can't open this page" hint="Ask the owner to change your role in Settings → Users & roles." /></Page>;
 }
 export function App() {
+  if (!cloudEnabled) {
+    if (!usersSig.value.length) return <OwnerSetup />;
+    if (!me.value) return <LocalSignIn />;
+  }
   if (cloudEnabled) {
     const st = syncState.value;
     // A device that was signed in opens straight away from its local copy; the cloud check finishes in the background.
     if (!me.value) return st === "signed-out" || st === "error" || slowCheck.value ? <SignIn /> : null;
   }
-  if (!me.value) { sessionSig.value = { userId: usersSig.value.find((u) => u.role === "owner")!.id, at: Date.now() }; return null; }
+  if (!me.value) { const o = usersSig.value.find((u) => u.role === "owner"); if (o) sessionSig.value = { userId: o.id, at: Date.now() }; return null; }
   if (isExternal() && !path.value.startsWith("/mauny/gst") && path.value !== "/settings") { navigate("/mauny/gst"); return null; }
   const C = path.value === "/search" ? SearchPage : table.get(path.value) ?? NotFound;
   const ok = path.value === "/search" || path.value === "/settings" || can(moduleOf(path.value));

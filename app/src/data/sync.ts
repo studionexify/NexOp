@@ -14,7 +14,8 @@ import { allRecords, applyRemote, flush, storageFailed, isSample, fingerprint, l
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-export const cloudEnabled = !!(URL_ && KEY);
+// NexOp runs on this computer without any sign-in. The cloud login and sync only turn on when the build also sets VITE_CLOUD=1.
+export const cloudEnabled = !!(URL_ && KEY) && import.meta.env.VITE_CLOUD === "1";
 export type SyncState = "off" | "checking" | "signed-out" | "synced" | "sending" | "offline" | "error";
 export const syncState = signal<SyncState>(cloudEnabled ? "checking" : "off");
 export const cloudUser = signal<{ id: string; username: string; org: string; role: Role } | null>(null);
