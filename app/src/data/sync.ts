@@ -7,15 +7,15 @@
  */
 import { signal } from "@preact/signals";
 import type { SupabaseClient, RealtimeChannel } from "@supabase/supabase-js";
-import { sessionSig, usersSig, type Role } from "./auth";
+import { cloudConfigured, sessionSig, usersSig, type Role } from "./auth";
 import { storeMedia, uploadPending } from "./media";
 import { billsSig, photosSig } from "./ledger";
 import { allRecords, applyRemote, flush, storageFailed, isSample, fingerprint, localGet, localSet, setSyncSink, syncedKinds, type Change } from "./store";
 
 const URL_ = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-// NexOp runs on this computer without any sign-in. The cloud login and sync only turn on when the build also sets VITE_CLOUD=1.
-export const cloudEnabled = !!(URL_ && KEY) && import.meta.env.VITE_CLOUD === "1";
+// One owner login for every device: cloud login and sync are on whenever the Supabase URL and key are set. Without them NexOp falls back to logins stored on this computer.
+export const cloudEnabled = cloudConfigured;
 export type SyncState = "off" | "checking" | "signed-out" | "synced" | "sending" | "offline" | "error";
 export const syncState = signal<SyncState>(cloudEnabled ? "checking" : "off");
 export const cloudUser = signal<{ id: string; username: string; org: string; role: Role } | null>(null);
@@ -276,10 +276,14 @@ async function backfillRevs() {
   } catch { /* no revisions yet: writes are sent without a base, as before, and this is tried again at the next start */ }
 }
 
+let retryStart = "";
 async function start(userId: string) {
   const c = await client();
   const { data, error } = await c.from("members").select("user_id,org,role,username,name,active").eq("user_id", userId).maybeSingle();
-  if (error || !data || !data.active) { syncState.value = "error"; await c.auth.signOut(); return; }
+  // A failed lookup (offline, server hiccup) must never sign anyone out: stay signed in on the local copy and retry when back online.
+  if (error) { syncState.value = "offline"; retryStart = userId; return; }
+  if (!data || !data.active) { syncState.value = "error"; await c.auth.signOut(); return; }
+  retryStart = "";
   org = data.org; cloudUser.value = { id: userId, username: data.username, org, role: data.role };
   sessionSig.value = { userId, at: Date.now() };
   await loadMembers();
@@ -332,7 +336,7 @@ export async function mediaDownload(driveId: string): Promise<Blob | null> {
 export async function initSync() {
   if (!cloudEnabled) return;
   const c = await client();
-  addEventListener("online", () => push());
+  addEventListener("online", () => { if (retryStart && !org) start(retryStart); else push(); });
   addEventListener("offline", () => (syncState.value = "offline"));
   document.addEventListener("visibilitychange", () => { if (document.hidden) push(); });
   c.auth.onAuthStateChange((ev, s) => {
