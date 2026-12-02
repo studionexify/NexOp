@@ -27,7 +27,9 @@ export const sessionSig = persisted<{ userId: string; at: number } | null>("sess
 const attempts = persisted<{ n: number; until: number }>("loginAttempts", { n: 0, until: 0 });
 /** First run on this computer: any logins left over from earlier versions (the built-in owner, old users, old session) are deleted once, then the owner creates the first account. */
 export const ownerSetupSig = persisted<boolean>("ownerSetup", false);
-if (!ownerSetupSig.value) { usersSig.value = []; sessionSig.value = null; attempts.value = { n: 0, until: 0 }; }
+/** With the cloud configured, logins live in Supabase and the saved copy here is only a cache: never wipe it, or every start would sign the person out. */
+export const cloudConfigured = !!(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY);
+if (!cloudConfigured && !ownerSetupSig.value) { usersSig.value = []; sessionSig.value = null; attempts.value = { n: 0, until: 0 }; }
 export function createOwner(name: string, email: string, password: string, again: string): string | null {
   const n = name.trim(), e = email.trim().toLowerCase();
   if (n.length < 2) return "Enter your name";
