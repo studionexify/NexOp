@@ -1,6 +1,6 @@
 // Cloudflare Workers static-assets deploy for Emerald. The only server code here is the /nexder-dl download Worker; Supabase does the backend.
 {
-  "name": "nexop",
+  "name": "emerald-2-0",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
   // PR branches build a Worker Preview (Workers Builds "Preview command": npx wrangler preview).
