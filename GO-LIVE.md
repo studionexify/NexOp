@@ -4,6 +4,7 @@ NexOp (Emerald inside the new NexOp screen) lives in the `app` folder of the **s
 Your Emerald link, variables and secrets stay exactly as they are; only the code behind the link changes.
 
 ## 1. Point the Emerald project at NexOp
+(Also add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as **build** variables under Builds → Variables and secrets: they are read while the app is built.)
 1. Go to https://dash.cloudflare.com and sign in.
 2. **Workers & Pages** → click **emerald-2-0** → **Settings** → **Build** (or "Builds").
 3. Under **Git repository**, click **Disconnect** (or **Change/Edit**), then connect **studionexify/NexOp** (GitHub).
