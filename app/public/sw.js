@@ -5,9 +5,17 @@
  * - app-manifest.json is network-first so updates are noticed, everything else is cache-first */
 const SHELL = 'nexop-shell-' + /*VER*/'dev'/*END*/;
 const FILES = /*FILES*/[]/*END*/; // stamped by scripts/nexop-build.mjs after `vite build`
+const clean = (res) => (res.redirected ? new Response(res.body, { status: 200, statusText: 'OK', headers: res.headers }) : res);
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
-    await (await caches.open(SHELL)).addAll(FILES);
+    // Cloudflare answers /x.html with a redirect to /x. A redirected response cannot be served to a page navigation
+    // (Chrome shows "web page might be temporarily down"), so store a clean copy of every file instead.
+    const c = await caches.open(SHELL);
+    await Promise.all(FILES.map(async (f) => {
+      const res = await fetch(f, { cache: 'reload' });
+      if (!res.ok) throw new Error(f + ' ' + res.status);
+      await c.put(f, clean(res));
+    }));
     // upgrading from the old Emerald-only worker: take over at once (it also skipped waiting), later updates wait for the user or an idle moment
     if (await caches.has('emerald-v3')) self.skipWaiting();
   })());

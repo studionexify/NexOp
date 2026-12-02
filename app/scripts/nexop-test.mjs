@@ -3,8 +3,14 @@
 import { createRequire } from 'node:module'; import { mkdirSync, existsSync, cpSync, rmSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 import { createServer } from 'node:http'; import { readFileSync as rf, existsSync as ex, statSync as st } from 'node:fs'; import { extname } from 'node:path';
 const T = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.woff': 'font/woff' };
-// like Cloudflare "single-page-application": a missing file answers 200 with index.html
-const serve = (port, root) => new Promise((ok) => { const s = createServer((q, r) => { let p = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (p.endsWith('/')) p += 'index.html'; let f = join(root, p); if (!ex(f) || st(f).isDirectory()) { f = join(root, 'index.html'); p = '/index.html'; } r.writeHead(200, { 'content-type': T[extname(p)] || 'application/octet-stream', 'cache-control': 'no-cache' }); r.end(rf(f)); }); s.listen(port, () => ok(s)); });
+// like Cloudflare Workers assets (default html handling): /x.html redirects to /x, /index.html to /, /x serves x.html, and a missing file answers 200 with index.html
+const serve = (port, root) => new Promise((ok) => { const s = createServer((q, r) => {
+  let p = decodeURIComponent(new URL(q.url, 'http://x').pathname);
+  if (p.endsWith('/index.html')) { r.writeHead(308, { location: p.slice(0, -'index.html'.length) }); return r.end(); }
+  if (p.endsWith('.html')) { r.writeHead(308, { location: p.slice(0, -5) }); return r.end(); }
+  if (p.endsWith('/')) p += 'index.html'; else if (ex(join(root, p + '.html'))) p += '.html';
+  let f = join(root, p); if (!ex(f) || st(f).isDirectory()) { f = join(root, 'index.html'); p = '/index.html'; }
+  r.writeHead(200, { 'content-type': T[extname(p)] || 'application/octet-stream', 'cache-control': 'no-cache' }); r.end(rf(f)); }); s.listen(port, () => ok(s)); });
 const { chromium } = createRequire(import.meta.url)('playwright');
 const tmp = mkdtempSync(join(tmpdir(), 'nexop-')); cpSync('dist', tmp, { recursive: true });
 // a small external app, so per-app modules can be tested without NexSpiro

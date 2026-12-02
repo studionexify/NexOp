@@ -39,7 +39,8 @@ export async function ensureApp(id) {
       const res = await fetch(u, { headers: { 'x-nexop-install': '1' }, cache: 'reload' });
       // the host answers a missing file with the shell page (SPA fallback): never cache that as an app file
       if (!res.ok || (!/\.html?$/.test(u) && (res.headers.get('content-type') || '').includes('text/html'))) throw new Error(u + ' ' + res.status);
-      await c.put(u, res);
+      // a redirected response (Cloudflare turns /x.html into /x) cannot be served to a page navigation: store a clean copy
+      await c.put(u, res.redirected ? new Response(res.body, { status: 200, headers: res.headers }) : res);
     }));
     await c.put(new URL(`apps/${id}/app-manifest.json`, location.href).href, new Response(JSON.stringify(man))); // offline fallback for the version check
     await c.put('__complete', new Response('ok'));
