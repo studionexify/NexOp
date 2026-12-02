@@ -172,31 +172,41 @@ function CloudCard() {
   );
 }
 
-/** Owner-only: create logins, reset passwords, change roles, disable. Runs through the admin-users Edge Function. */
+/** Owner-only: create logins, edit name / username / email, set or reset any password (including the owner's own), change roles, disable, delete. Runs through the admin-users Edge Function. */
 function Accounts() {
-  const blank = { name: "", username: "", password: "", role: "operator" as Role };
-  const [f, setF] = useState(blank), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  const blank = { name: "", username: "", email: "", password: "", role: "operator" as Role };
+  const [f, setF] = useState(blank), [editId, setEditId] = useState(""), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
   const run = async (body: Record<string, unknown>, ok: string) => { setBusy(true); const e = await adminUsers(body); setBusy(false); setMsg(e ?? ok); return !e; };
   const set = (k: keyof typeof blank) => (e: Event) => setF({ ...f, [k]: (e.target as HTMLInputElement).value });
   const logins = usersSig.value.filter((x) => x.login && /^[0-9a-f-]{36}$/.test(x.id));
+  const roles = Object.keys(MATRIX).map((r) => <option key={r} value={r}>{ROLE_LABEL[r as Role]}</option>);
+  const save = async () => {
+    const ok = editId ? await run({ action: "update", user_id: editId, name: f.name, username: f.username, email: f.email }, `Saved ${f.username}`) : await run({ action: "create", ...f }, `Created ${f.username}`);
+    if (ok) { setF(blank); setEditId(""); }
+  };
   return (
     <Section title="Logins" note={`${logins.filter((x) => x.active).length} active`}>
-      <Card class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5 items-end">
+      <Card class="grid gap-3 sm:grid-cols-2 xl:grid-cols-6 items-end">
         <Field label="Name"><input class={inputCls} value={f.name} onInput={set("name")} /></Field>
-        <Field label="Username"><input class={inputCls} autocapitalize="none" value={f.username} onInput={set("username")} /></Field>
-        <Field label="Password (8+)"><input class={inputCls} type="password" autocomplete="new-password" value={f.password} onInput={set("password")} /></Field>
-        <Field label="Access role"><select class={inputCls} value={f.role} onChange={set("role")}>{Object.keys(MATRIX).map((r) => <option key={r} value={r}>{ROLE_LABEL[r as Role]}</option>)}</select></Field>
-        <Button disabled={busy} onClick={async () => { if (await run({ action: "create", ...f }, `Created ${f.username}`)) setF(blank); }}>Create login</Button>
+        <Field label="Username (used to log in)"><input class={inputCls} autocapitalize="none" value={f.username} onInput={set("username")} /></Field>
+        <Field label="Email id"><input class={inputCls} type="email" value={f.email} onInput={set("email")} /></Field>
+        {!editId && <Field label="Password (8+)"><input class={inputCls} type="password" autocomplete="new-password" value={f.password} onInput={set("password")} /></Field>}
+        {!editId && <Field label="Access role"><select class={inputCls} value={f.role} onChange={set("role")}>{roles}</select></Field>}
+        <div class="flex gap-2"><Button disabled={busy} onClick={save}>{editId ? "Save changes" : "Create login"}</Button>{editId && <Button variant="ghost" onClick={() => { setF(blank); setEditId(""); }}>Cancel</Button>}</div>
       </Card>
       {msg && <p class="text-[13px] font-medium px-1" role="status">{msg}</p>}
       <Card class="!py-1">
         <Table rows={logins} rowKey={(m) => m.id} cols={[
           { key: "n", label: "Name", render: (m) => <b>{m.name}</b> },
           { key: "u", label: "Username", render: (m) => m.email },
-          { key: "r", label: "Access", render: (m) => <select class={inputCls} value={m.role} disabled={busy || m.id === me.value?.id} onChange={(e) => run({ action: "update", user_id: m.id, role: (e.target as HTMLSelectElement).value }, `Role updated for ${m.email}`)}>{Object.keys(MATRIX).map((r) => <option key={r} value={r}>{ROLE_LABEL[r as Role]}</option>)}</select> },
-          { key: "a", label: "", render: (m) => <div class="flex gap-2 justify-end">
-            <Button variant="ghost" disabled={busy} onClick={async () => { const p = await askText(`New password for ${m.email} (8+ characters)`, { secret: true, ok: "Reset" }); if (p) run({ action: "reset_password", user_id: m.id, password: p }, `Password reset for ${m.email}`); }}>Reset password</Button>
+          { key: "e", label: "Email id", render: (m) => m.contact || "—", hideTablet: true },
+          { key: "r", label: "Access", render: (m) => <select class={inputCls} value={m.role} disabled={busy || m.id === me.value?.id} onChange={(e) => run({ action: "update", user_id: m.id, role: (e.target as HTMLSelectElement).value }, `Role updated for ${m.email}`)}>{roles}</select> },
+          { key: "s", label: "Status", render: (m) => <Status tone={m.active ? "done" : "idle"}>{m.active ? "Active" : "Disabled"}</Status> },
+          { key: "a", label: "", render: (m) => <div class="flex gap-2 justify-end whitespace-nowrap">
+            <Button variant="ghost" disabled={busy} onClick={() => { setEditId(m.id); setF({ name: m.name, username: m.email, email: m.contact ?? "", password: "", role: m.role }); }}>Edit</Button>
+            <Button variant="ghost" disabled={busy} onClick={async () => { const p = await askText(`New password for ${m.email} (8+ characters)`, { secret: true, ok: "Set password" }); if (p) run({ action: "reset_password", user_id: m.id, password: p }, `Password set for ${m.email}`); }}>Reset password</Button>
             {m.id !== me.value?.id && <Button variant="ghost" disabled={busy} onClick={() => run({ action: "update", user_id: m.id, active: !m.active }, `${m.email} ${m.active ? "disabled" : "enabled"}`)}>{m.active ? "Disable" : "Enable"}</Button>}
+            {m.id !== me.value?.id && <Button variant="ghost" disabled={busy} onClick={async () => { if (await ask(`Delete the login for ${m.name} (${m.email})? They can no longer sign in. Their past work stays in Emerald.`, { ok: "Delete login", danger: true })) run({ action: "delete", user_id: m.id }, `Deleted ${m.email}`).then((ok) => ok && (usersSig.value = usersSig.value.filter((x) => x.id !== m.id))); }}>Delete</Button>}
           </div> },
         ]} />
       </Card>
@@ -287,7 +297,7 @@ export function Users() {
             { key: "l", label: "Login", render: (m) => <Status tone={m.login ? "done" : "idle"}>{m.login ? "Yes" : "No"}</Status> },
             { key: "e", label: "Email", render: (m) => m.email || "—", hideTablet: true },
             { key: "s", label: "Status", render: (m) => <Status tone={m.active ? "done" : "idle"}>{m.active ? "Active" : "Retired"}</Status> },
-            { key: "x", label: "", align: "right", render: (m) => owner && <span class="inline-flex justify-end gap-1 whitespace-nowrap" onClick={(e) => e.stopPropagation()}><Button variant="ghost" onClick={() => setEdit(m)}>Edit</Button><Button variant="ghost" onClick={() => { resetPassword(m.id); ask("Password reset to the default; ask them to change it.", { ok: "OK" }); }}>Reset password</Button>{!isLastOwner(m) && <Button variant="ghost" onClick={() => saveUser({ ...m, active: !m.active })}>{m.active ? "Retire" : "Restore"}</Button>}</span> },
+            { key: "x", label: "", align: "right", render: (m) => owner && <span class="inline-flex justify-end gap-1 whitespace-nowrap" onClick={(e) => e.stopPropagation()}><Button variant="ghost" onClick={() => setEdit(m)}>Edit</Button>{!cloudEnabled && <Button variant="ghost" onClick={() => { resetPassword(m.id); ask("Password reset to the default; ask them to change it.", { ok: "OK" }); }}>Reset password</Button>}{!isLastOwner(m) && <Button variant="ghost" onClick={() => saveUser({ ...m, active: !m.active })}>{m.active ? "Retire" : "Restore"}</Button>}</span> },
           ]} />
         </Card>
       </Section>

@@ -6,7 +6,7 @@ import { persisted } from "./store";
 export type Role = "owner" | "partner" | "manager" | "operator" | "accountant" | "ca";
 export type Module = "dashboard" | "work" | "workshop" | "calculator" | "nexder" | "mauny" | "books" | "gst" | "todo" | "logs" | "bin" | "settings" | "alerts" | "reports";
 export type Level = "full" | "view" | "none";
-export type User = { id: string; name: string; email: string; role: Role; pass: string; active: boolean; login: boolean; job: string };
+export type User = { id: string; name: string; email: string; role: Role; pass: string; active: boolean; login: boolean; job: string; contact?: string; cloud?: boolean };
 
 export const MATRIX: Record<Role, Partial<Record<Module, Level>>> = {
   owner: { dashboard: "full", work: "full", workshop: "full", calculator: "full", nexder: "full", mauny: "full", books: "full", gst: "full", todo: "full", logs: "full", bin: "full", settings: "full", alerts: "full", reports: "full" },
