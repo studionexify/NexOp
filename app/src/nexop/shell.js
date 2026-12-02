@@ -9,6 +9,13 @@ const LIBRARY = { id: 'library', name: 'Library & backup', desc: 'Your saved wor
 // API for apps (same-origin iframes call parent.NexOp)
 const NexOp = (window.NexOp = { library, backup, verifyLicence, online: { enabled: false }, version: 1 });
 
+/* Phone = Emerald alone, full screen, no tab bar (as when it was its own app). Tablets and computers keep the browser-style shell. */
+const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+if (PHONE) {
+  document.documentElement.classList.add('phone');
+  document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+}
+
 let MODULES = [], byId = {}, prefixes = [];
 const KEY = 'nexop.tabs.v1';
 let state = { tabs: [], active: 0, seq: 0 };
@@ -120,6 +127,7 @@ async function initSW() {
 /* ---------------- tabs ---------------- */
 const current = () => state.tabs[state.active];
 function load() {
+  if (PHONE) { state = { tabs: [{ id: 1, mod: 'emerald' }], active: 0, seq: 1 }; return; }
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (s && Array.isArray(s.tabs) && s.tabs.length) { s.tabs = s.tabs.filter((t) => t.mod === null || byId[t.mod]); if (s.tabs.length) { state = s; return; } }
@@ -227,12 +235,13 @@ function render(force) {
     el.hidden = i !== state.active;
   });
   const h = cur.mod ? '#' + cur.mod : '';
-  if (location.hash !== h && (h || location.hash)) { try { history.replaceState(null, '', h || location.pathname + location.search); } catch {} }
+  if (!PHONE && location.hash !== h && (h || location.hash)) { try { history.replaceState(null, '', h || location.pathname + location.search); } catch {} }
   document.title = 'NexOp' + (cur.mod ? ' · ' + byId[cur.mod].name : '');
 }
 const closeMenu = () => { $('menu').hidden = true; $('switcherBtn').setAttribute('aria-expanded', 'false'); };
 
 function fromHash() {
+  if (PHONE) return;
   const id = location.hash.replace('#', ''); if (!byId[id]) return;
   const i = state.tabs.findIndex((t) => t.mod === id); if (i >= 0) { state.active = i; return; }
   const empty = state.tabs.find((t) => t.mod === null);
