@@ -5,6 +5,7 @@ Your Emerald link, variables and secrets stay exactly as they are; only the code
 
 ## 1. Point the Emerald project at NexOp
 (Also add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as **build** variables under Builds → Variables and secrets: they are read while the app is built.)
+Use the **Emerald 2.0** Supabase project: `VITE_SUPABASE_URL` = `https://cbcfzcjmdwjqcuhmcfkg.supabase.co` and `VITE_SUPABASE_ANON_KEY` = that project's publishable key. A different project means the owner login is rejected.
 1. Go to https://dash.cloudflare.com and sign in.
 2. **Workers & Pages** → click **emerald-2-0** → **Settings** → **Build** (or "Builds").
 3. Under **Git repository**, click **Disconnect** (or **Change/Edit**), then connect **studionexify/NexOp** (GitHub).
