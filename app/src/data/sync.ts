@@ -25,7 +25,7 @@ export const rejectedWrites = signal<string[]>([]);
 export const staleTaken = signal<string[]>([]);
 export const DOMAIN = "emerald.app";
 export const toEmail = (username: string) => (username.includes("@") ? username : `${username.trim().toLowerCase()}@${DOMAIN}`);
-type Member = { user_id: string; org: string; role: Role; username: string; name: string; active: boolean };
+type Member = { user_id: string; org: string; role: Role; username: string; name: string; active: boolean; email?: string | null };
 
 let sb: SupabaseClient | null = null;
 let channel: RealtimeChannel | null = null;
@@ -181,13 +181,15 @@ function mirrorMembers(ms: Member[]) {
   const byId = new Map(usersSig.value.map((u) => [u.id, u]));
   for (const m of ms) {
     const prev = byId.get(m.user_id);
-    byId.set(m.user_id, { ...(prev ?? { job: "", pass: "" }), id: m.user_id, name: m.name || m.username, email: m.username, role: m.role, active: m.active, login: true } as any);
+    byId.set(m.user_id, { ...(prev ?? { job: "", pass: "" }), id: m.user_id, name: m.name || m.username, email: m.username, contact: m.email ?? "", cloud: true, role: m.role, active: m.active, login: true } as any);
   }
-  usersSig.value = [...byId.values()];
+  // A login deleted by the owner (here or on another device) disappears from the roster.
+  const ids = new Set(ms.map((m) => m.user_id));
+  usersSig.value = [...byId.values()].filter((u) => !(u.cloud && ids.size && !ids.has(u.id)));
 }
 let memberChannel: RealtimeChannel | null = null;
 export async function loadMembers() {
-  const { data } = await (await client()).from("members").select("user_id,org,role,username,name,active").eq("org", org);
+  const { data } = await (await client()).from("members").select("*").eq("org", org);
   mirrorMembers((data ?? []) as Member[]);
 }
 

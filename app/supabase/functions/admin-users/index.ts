@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
       if (!ROLES.includes(b.role)) return json({ error: "Unknown role" }, 400);
       const { data, error } = await admin.auth.admin.createUser({ email: `${username}@${DOMAIN}`, password: b.password, email_confirm: true });
       if (error) return json({ error: error.message.includes("already") ? "That username is taken" : error.message }, 400);
-      const { error: e2 } = await admin.from("members").insert({ user_id: data.user.id, org: me.org, role: b.role, username, name: String(b.name ?? username) });
+      const { error: e2 } = await admin.from("members").insert({ user_id: data.user.id, org: me.org, role: b.role, username, name: String(b.name ?? username), email: String(b.email ?? "").trim() || null });
       if (e2) { await admin.auth.admin.deleteUser(data.user.id); return json({ error: e2.message }, 400); }
       return json({ ok: true, user_id: data.user.id });
     }
@@ -44,11 +44,26 @@ Deno.serve(async (req) => {
       const patch: Record<string, unknown> = {};
       if (b.role) patch.role = b.role;
       if (typeof b.name === "string") patch.name = b.name;
+      if (typeof b.email === "string") patch.email = b.email.trim() || null;
+      if (typeof b.username === "string") {
+        const username = b.username.trim().toLowerCase();
+        if (!USER_RE.test(username)) return json({ error: "Username: 3–32 letters, digits, . _ -" }, 400);
+        const { error } = await admin.auth.admin.updateUserById(b.user_id, { email: `${username}@${DOMAIN}`, email_confirm: true });
+        if (error) return json({ error: error.message.includes("already") ? "That username is taken" : error.message }, 400);
+        patch.username = username;
+      }
       if (typeof b.active === "boolean") {
         patch.active = b.active;
         await admin.auth.admin.updateUserById(b.user_id, { ban_duration: b.active ? "none" : "876000h" });
       }
       const { error } = await admin.from("members").update(patch).eq("user_id", b.user_id);
+      return error ? json({ error: error.message }, 400) : json({ ok: true });
+    }
+    case "delete": {
+      if (!(await target(b.user_id))) return json({ error: "No such account" }, 404);
+      if (b.user_id === who.user.id) return json({ error: "You can't delete yourself" }, 400);
+      await admin.from("members").delete().eq("user_id", b.user_id);
+      const { error } = await admin.auth.admin.deleteUser(b.user_id);
       return error ? json({ error: error.message }, 400) : json({ ok: true });
     }
     default: return json({ error: "Unknown action" }, 400);
