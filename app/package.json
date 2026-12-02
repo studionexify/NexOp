@@ -1,0 +1,32 @@
+{
+  "name": "emerald",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node scripts/nexop-build.mjs && node scripts/size-check.mjs",
+    "preview": "vite preview",
+    "check:colors": "! grep -rEn \"#[0-9a-fA-F]{3,8}\\b\" src --include=*.ts --include=*.tsx --exclude-dir=mock",
+    "build:artifact": "tsc --noEmit && vite build --mode artifact && node scripts/artifact.mjs",
+    "test": "node --experimental-transform-types --no-warnings scripts/test-threemf.mts && node --experimental-transform-types --no-warnings scripts/test-upload.mts"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.11.4",
+    "@supabase/supabase-js": "^2.118.0",
+    "fflate": "^0.8.2",
+    "jspdf": "^2.5.2",
+    "preact": "^11.1.1"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@tailwindcss/vite": "^4.3.4",
+    "tailwindcss": "^4.3.4",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "wrangler": "^4.158.0"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}

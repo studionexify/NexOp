@@ -1,0 +1,51 @@
+export type OrderType = "inhouse" | "client" | "bulk";
+export type Stage = "quotation" | "po" | "production" | "qc" | "packing" | "invoice" | "shipping" | "archived";
+
+export type OrderSize = "small" | "bulk" | "b2b";
+export const SIZE_LABEL: Record<OrderSize, string> = { small: "Small", bulk: "Bulk", b2b: "B2B" };
+const LAST = new Set(["other", "others", "misc"]);
+/** A–Z (case-insensitive, numbers in natural order); blank/"—" stay first, "Other" stays last. */
+export const byAbc = (a = "", b = "") => { const r = (x: string) => !x || x === "—" ? 0 : LAST.has(x.toLowerCase()) ? 2 : 1; return r(a) - r(b) || a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }); };
+export const sortAbc = <T,>(xs: readonly T[], k: (x: T) => string = (x) => String(x)) => [...xs].sort((a, b) => byAbc(k(a), k(b)));
+export const B2B_TYPES = sortAbc(["Stationery", "Gift shop", "Corporate gifting", "Architect", "Retail store", "Event / agency", "Education", "Manufacturer", "Other"]);
+export type LineItem = { name: string; material: string; colour: string; qty: number; price: number; cost: number; /** ~160px inline thumbnail */ thumb?: string; /** reduced view image (media ref) */ img?: string;
+  /** units printed good so far (bulk tracking) */ printed?: number; /** units wasted to failed / bad prints */ failed?: number;
+  /** Floor sheet (internal): colour names from the filament library */ colours?: string[]; /** sliced grams per plate, by colour */ gpp?: Record<string, number>;
+  /** Planning only (never moves stock): rough size class, height in mm and rough total grams per piece. Sliced `gpp` always wins. */ designSize?: "S" | "M" | "L"; heightMm?: number; roughG?: number; /** planned print minutes per piece (internal, from Nexcal) */ roughMin?: number;
+  /** Nexder design this line came from, and its number */ designId?: string; sku?: string; /** copies per plate */ perPlate?: number; /** assigned printer name */ machine?: string; /** model is paid (internal) */ paid?: boolean; /** hidden from the Floor sheet only */ offFloor?: boolean; /** in-house only: why it is being made */ purpose?: string;
+  /** a big piece cut into parts, each printed on its own machine with its own filament */ parts?: LinePart[] };
+export type LinePart = { id: string; name: string; material: string; colour: string; printer: string; /** planned grams and minutes */ g?: number; min?: number };
+export type Order = {
+  /** Alpha = bank/UPI, Beta = cash. One mode per order. */ pay?: "alpha" | "beta";
+  id: string; no: string; type: OrderType; customer: string; medium: string;
+  stage: Stage; created: string; due: string; items: LineItem[]; blocked?: string; invoiced?: boolean;
+  approved?: boolean; buildSheet?: boolean; jobsDone?: boolean; qcLogged?: boolean; packed?: boolean; tracking?: string;
+  po?: string; paid?: boolean; skipPacking?: boolean;
+  /** Floor sheet: extra colour columns added from the library */ floorCols?: string[];
+  /** Commercial type: Small / Bulk / B2B; b2b names the kind of business. */ size?: OrderSize; b2b?: string;
+  /** How the order leaves the studio; address/pincode only for courier. */ delivery?: Delivery; supports?: boolean;
+};
+export type Delivery = { method: "pickup" | "hand" | "courier"; address?: string; pincode?: string; freight?: number };
+export type Job = { id: string; orderNo: string; item: string; printer: string; operator: string; status: "queued" | "printing" | "done" | "failed"; hours: number; grams: number; spool?: string };
+export type QcEntry = { id: string; orderNo: string; item: string; result: "pass" | "rework" | "scrap"; grams: number; defect?: string; cause?: string; note?: string; by: string; date: string };
+export type Printer = { id: string; name: string; model: string; status: "printing" | "idle" | "down"; hours: number; job?: string; nozzle?: string; volume?: string; bought?: string; cost?: number; serial?: string; location?: string; lastService?: string; serviceEvery?: number; notes?: string; active?: boolean };
+export type SpoolStatus = "sealed" | "open" | "loaded" | "empty";
+export type Spool = { id: string; material: string; colour: string; brand: string; grams: number; size: number; spoolNo: string;
+  hex?: string; finish?: string; diameter?: number; tare?: number; spoolMat?: string; gross?: number; costKg?: number; vendor?: string; bought?: string; lot?: string;
+  location?: string; opened?: string; dried?: string; nozzle?: string; bed?: string; status?: SpoolStatus; printer?: string; notes?: string; active?: boolean; weighed?: string; slot?: number; /** last weight edit by a person: ms, name, how */ wAt?: number; wBy?: string; wVia?: string; /** add-form only: how many identical spools to create */ copies?: number };
+export type PackItem = { id: string; name: string; unit: string; qty: number; reorderAt: number; cost: number; vendor?: string; size?: string; location?: string; notes?: string; active?: boolean; cat?: string; machine?: string };
+export type Batch = { id: string; orderNo: string; customer: string; name: string; units: number; done: number; /** units scrapped as bad prints */ failed?: number; /** machine(s) it ran on */ printer?: string; /** spool(s) used, as labels */ spool?: string; /** spool ids, same order */ spoolIds?: string[]; /** a print run still on the plate */ running?: boolean; /** this run prints one part of a bigger piece (e.g. "Left half"); a piece is counted once every part of it has printed good, and the line's grams per plate are not learnt from it */ part?: string; /** several parts of a cut piece printed together on this one plate (the first is also in `part`) */ partsOn?: string[]; /** grams each part used when one plate printed several parts (optional; the plate's total is what counts) */ partG?: Record<string, number>; /** Floor: printed with the spools still loaded; grams not logged yet (weighed once at the end) */ weighLater?: boolean; /** Floor: plates and copies per plate */ plates?: number; perPlate?: number; /** Floor: colour each spool id stands for, same order as spoolIds */ colours?: string[]; at?: string; /** when the run was completed (taken off the plate) */ endAt?: string; /** grams used per spool no. */ grams?: Record<string, number>; /** why pieces failed */ reason?: string; /** who logged it */ by?: string; /** consumption rows it created */ cons?: string[]; /** print hours logged on the printer(s) */ hours?: number; /** production job rows it created (printer log) */ jobIds?: string[]; stage: BatchStage; invoiceNo?: string; tracking?: string };
+export type BatchStage = "production" | "qc" | "packing" | "invoice" | "shipping" | "done";
+export type TaskStep = { id: string; title: string; done: boolean };
+export type PayMode = "alpha" | "beta";
+export type Task = { id: string; title: string; due: string; done: boolean; who: string; link?: { kind: string; ref: string }; repeat?: string; notes?: string; priority?: string; important?: boolean; myDay?: string; steps?: TaskStep[]; list?: string; doneAt?: string; created?: string };
+export type Log = { id: string; at: string; who: string; action: string; target: string; kind?: LogKind };
+export type LogKind = "order" | "stock" | "consumption" | "money";
+export type Binned = { id: string; kind: string; label: string; deletedAt: string; by: string; data?: unknown };
+export type Money = { id: string; date: string; title: string; account: string; amount: number; kind: string };
+export type Member = { id: string; name: string; role: string; email: string };
+
+export type ConKind = "filament" | "packing" | "accessory" | "part" | "machine" | "power" | "labour" | "freight" | "scrap";
+export type Consumption = { id: string; at: string; who: string; orderNo?: string; batch?: string; printer?: string; spoolId?: string; kind: ConKind; item: string; qty: number; unit: string; cost: number };
+export type Movement = { id: string; date: string; cat: string; item: string; dir: "in" | "out"; qty: number; unit: string; unitCost: number; vendor: string; colour?: string; brand?: string; notes?: string; by: string };
+export type PackRecord = { id: string; order: string; box: string; weight: string; materials: string; cost: number; by: string; notes: string; date?: string };

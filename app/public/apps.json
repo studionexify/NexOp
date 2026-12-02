@@ -1,0 +1,9 @@
+[
+  { "id": "emerald",  "name": "Emerald", "desc": "Orders, production, QC, dispatch, Nexder and more.", "status": "live", "heavy": false, "core": true, "entry": "emerald.html", "storagePrefixes": ["emerald:"] },
+  { "id": "nexcal",   "name": "Nexcal / Nexres", "desc": "Pricing for FDM and resin, using Emerald's rates.", "status": "live", "heavy": true, "core": true, "entry": "emerald.html#calculator" },
+  { "id": "nexspiro", "name": "NexSpiro", "desc": "3D-printing slicer. Slicing, nesting and analysis run in Web Workers.", "status": "live", "heavy": true, "entry": "index.html", "storagePrefixes": ["nexspiro."] },
+  { "id": "render",   "name": "Render Engine", "desc": "Product renders.", "status": "planned", "heavy": true },
+  { "id": "modeller", "name": "Model Maker", "desc": "Parametric model generator.", "status": "planned", "heavy": true },
+  { "id": "nexlog",   "name": "Nexlog", "desc": "Catalog maker.", "status": "planned", "heavy": false },
+  { "id": "finance",  "name": "Finance", "desc": "Invoices, expenses, P&L and cash flow.", "status": "planned", "heavy": false }
+]
