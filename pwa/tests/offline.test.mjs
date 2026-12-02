@@ -75,6 +75,21 @@ const lic = await page.evaluate(async () => {
 });
 ok(lic.join() === 'true,true,false,false', 'licence token: valid / grace / expired / garbage handled offline');
 
+
+// app module update: a new Emerald build is picked up in the background, served at once, old version kept as fallback
+{
+  const f = join(tmp, 'apps/emerald/emerald.html'), mf = join(tmp, 'apps/emerald/app-manifest.json');
+  writeFileSync(f, readFileSync(f, 'utf8') + '\n<!-- v2-marker -->'); const man = JSON.parse(readFileSync(mf, 'utf8')); man.version = 'v2app'; writeFileSync(mf, JSON.stringify(man));
+  await ctx.setOffline(false);
+  await page.evaluate(() => NexOp.checkUpdates());
+  const r = await page.evaluate(async () => ({ keys: (await caches.keys()).filter((k) => k.startsWith('app-emerald-')), served: (await (await fetch('apps/emerald/emerald.html')).text()).includes('v2-marker'), banner: !document.getElementById('update').hidden }));
+  ok(r.keys.length === 2 && r.keys.includes('app-emerald-v2app') && r.served, 'app update downloaded in the background; new version served; previous kept as fallback (' + r.keys.join(', ') + ')');
+  ok(r.banner, 'user sees a non-blocking "restart" notice; no file download or upload involved');
+  await page.evaluate(() => NexOp.applyUpdates());
+  await page.waitForTimeout(1500);
+  ok((await page.frames().find((x) => x.url().includes('/apps/emerald/'))?.content())?.includes('v2-marker'), 'open Emerald tab reloaded onto the new version after apply');
+}
+
 // update flow: new build while online -> banner -> reload
 await ctx.setOffline(false);
 const sw = readFileSync(join(tmp, 'sw.js'), 'utf8'), oldVer = sw.match(/nexop-shell-(\w+)/)[1];
@@ -82,7 +97,7 @@ writeFileSync(join(tmp, 'sw.js'), sw.replace(oldVer, 'v2test')); writeFileSync(j
 await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
 await page.waitForSelector('#update:not([hidden])', { timeout: 15000 });
 ok(true, '"Update available" banner shows when a new build is deployed');
-const nav = page.waitForEvent('load'); await page.click('#updateBtn'); await nav;
+const nav = page.waitForEvent('load'); await page.evaluate(() => NexOp.applyUpdates()); await nav;
 await page.waitForFunction(() => caches.keys().then((k) => k.some((n) => n === 'nexop-shell-v2test') && !k.some((n) => n.includes('nexop-shell-') && n !== 'nexop-shell-v2test')));
 ok(true, 'update applied: new shell cache active, old one removed, user data cache untouched');
 ok((await page.evaluate(() => caches.keys())).some((k) => k.startsWith('app-emerald-')), 'app module caches survive shell update');

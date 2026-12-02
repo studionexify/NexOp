@@ -8,3 +8,8 @@
   Cache-Control: no-cache
 /apps/*/app-manifest.json
   Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin

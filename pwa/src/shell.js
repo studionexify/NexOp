@@ -19,25 +19,42 @@ async function installedVersion(id) {
   for (const n of k) if (await (await caches.open(n)).match('__complete')) return n.slice(('app-' + id + '-').length);
   return null;
 }
+const pendingReload = new Set(); // apps whose newer version is cached but whose open tab still runs the old one
+const META = 'nexop-meta', metaUrl = (k) => new URL('__meta/' + k, location.href).href;
+async function setMeta(k, v) { await (await caches.open(META)).put(metaUrl(k), new Response(v)); }
+async function getMeta(k) { const r = await (await caches.open(META)).match(metaUrl(k)); return r ? r.text() : null; }
 export async function ensureApp(id) {
   const m = byId[id]; if (!m || m.status !== 'live' || !('caches' in window)) return;
   try {
     const r = await fetch(`apps/${id}/app-manifest.json`, { cache: 'no-store' });
     if (!r.ok) throw 0;
     const man = await r.json(), have = await installedVersion(id);
-    if (have === man.version) { appCache[id] = 'ready'; return paintChip(); }
+    if (have === man.version) { await setMeta('current/' + id, man.version); appCache[id] = 'ready'; return paintChip(); }
     appCache[id] = 'loading'; paintChip();
     const name = `app-${id}-${man.version}`, c = await caches.open(name);
-    await c.addAll(man.files.map((f) => `apps/${id}/${f}`));
+    // the header tells the service worker to go to the network, not to serve the version being replaced
+    const urls = man.files.map((f) => `apps/${id}/${f}`);
+    for (let i = 0; i < urls.length; i += 8) await Promise.all(urls.slice(i, i + 8).map(async (u) => {
+      const res = await fetch(u, { headers: { 'x-nexop-install': '1' }, cache: 'reload' });
+      if (!res.ok) throw new Error(u + ' ' + res.status);
+      await c.put(u, res);
+    }));
     await c.put(new URL(`apps/${id}/app-manifest.json`, location.href).href, new Response(JSON.stringify(man))); // offline fallback for the version check
     await c.put('__complete', new Response('ok'));
-    for (const n of await caches.keys()) if (n.startsWith('app-' + id + '-') && n !== name) await caches.delete(n);
+    const old = await getMeta('current/' + id);
+    await setMeta('current/' + id, man.version);
+    if (old) await setMeta('prev/' + id, old);
+    // keep the new and the previous version (an open tab may still load its old chunks); drop anything older
+    const keep = new Set([name, old && `app-${id}-${old}`]);
+    for (const n of await caches.keys()) if (n.startsWith('app-' + id + '-') && !keep.has(n)) await caches.delete(n);
+    if (old) pendingReload.add(id);
     appCache[id] = 'ready';
   } catch {
     appCache[id] = (await installedVersion(id)) ? 'ready' : 'none'; // offline: keep what we have
   }
   paintChip(); if (current()?.mod === 'library') render(true);
 }
+async function checkAll() { await Promise.all(MODULES.filter((m) => m.status === 'live').map((m) => ensureApp(m.id))); }
 
 /* ---------------- offline indicator ---------------- */
 let swReady = false;
@@ -52,12 +69,30 @@ function paintChip() {
   chip.title = (navigator.onLine ? 'Online' : 'Offline') + ' · shell ' + (swReady ? 'cached' : 'not cached') + ' · apps ' + ready + '/' + live.length;
 }
 
-/* ---------------- service worker + update prompt ---------------- */
+/* ---------------- service worker + automatic updates ----------------
+ * New versions download in the background. They are applied without any user action:
+ *  - at launch (nothing to lose yet),
+ *  - when the window has been hidden/minimised for 60 s,
+ *  - or at once if the user clicks "Restart now".  */
+let waitingSW = null, regRef = null, hiddenTimer = 0;
+const hadController = !!navigator.serviceWorker?.controller;
+function applyUpdates() {
+  for (const id of pendingReload) document.querySelectorAll(`iframe[src^="apps/${id}/"]`).forEach((f) => { try { f.contentWindow.location.reload(); } catch {} });
+  pendingReload.clear();
+  if (waitingSW) waitingSW.postMessage('SKIP_WAITING'); // controllerchange then reloads the shell
+  $('update').hidden = true;
+}
+function offer(w) {
+  waitingSW = w;
+  if (!window.__nexopBooted) return applyUpdates(); // still launching: apply silently
+  $('update').hidden = false; $('updateBtn').onclick = applyUpdates;
+}
+NexOp.checkUpdates = async () => { await regRef?.update().catch(() => {}); await checkAll(); if (pendingReload.size && !waitingSW) $('update').hidden = false; $('updateBtn').onclick = applyUpdates; };
+NexOp.applyUpdates = applyUpdates;
 async function initSW() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return paintChip();
   try {
-    const reg = await navigator.serviceWorker.register('sw.js');
-    const offer = (w) => { $('update').hidden = false; $('updateBtn').onclick = () => w.postMessage('SKIP_WAITING'); };
+    const reg = regRef = await navigator.serviceWorker.register('sw.js');
     if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
@@ -67,12 +102,17 @@ async function initSW() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || !hadController) return; reloaded = true; location.reload(); });
     await navigator.serviceWorker.ready;
     swReady = !!(await caches.match('index.html'));
-    setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
-    addEventListener('online', () => reg.update().catch(() => {}));
+    let last = Date.now();
+    const poll = () => { if (Date.now() - last > 60_000) { last = Date.now(); NexOp.checkUpdates(); } };
+    setInterval(() => { last = 0; poll(); }, 30 * 60 * 1000);
+    addEventListener('online', poll); document.addEventListener('visibilitychange', () => {
+      clearTimeout(hiddenTimer);
+      if (document.hidden) hiddenTimer = setTimeout(() => (waitingSW || pendingReload.size) && applyUpdates(), 60_000);
+      else poll();
+    });
   } catch { /* no SW: app still works online */ }
   paintChip();
 }
-const hadController = !!navigator.serviceWorker?.controller;
 
 /* ---------------- tabs ---------------- */
 const current = () => state.tabs[state.active];
@@ -105,12 +145,20 @@ const tagsFor = (m) => `<span class="tag ${m.status === 'live' ? 'live' : ''}">$
   (m.heavy ? '<span class="tag worker">Runs in workers</span>' : '') + (appCache[m.id] === 'ready' ? '<span class="tag live">Offline ✓</span>' : '');
 const fmt = (n) => (n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.ceil(n / 1e3) + ' KB');
 
+async function systemInfo() {
+  let gpu = 'unknown', webgl = false;
+  try { const c = document.createElement('canvas'), g = c.getContext('webgl2') || c.getContext('webgl'); if (g) { webgl = true; const x = g.getExtension('WEBGL_debug_renderer_info'); gpu = x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'hidden by browser'; } } catch {}
+  const soft = /swiftshader|software|llvmpipe|basic render/i.test(gpu);
+  return { cores: navigator.hardwareConcurrency || '?', memory: navigator.deviceMemory ? '≥ ' + navigator.deviceMemory + ' GB' : 'unknown', gpu, webgl, soft, webgpu: !!navigator.gpu, isolated: !!self.crossOriginIsolated };
+}
 async function paintLibrary(el) {
   const [recs, p, u] = await Promise.all([library.list(), navigator.storage?.persisted?.() ?? false, usage()]);
   el.innerHTML = `<div class="pane"><div><h2>Library & backup</h2><p class="sub">Everything you save is stored on this computer. Back it up regularly.</p></div>
     <div class="box"><h3>Storage</h3><p>${fmt(u.used)} used of ${fmt(u.quota)} · ${p ? 'Protected from automatic cleanup' : 'Not protected: the browser may clear it under disk pressure'}</p>
     <div class="row" style="margin-top:10px">${p ? '' : '<button class="btn" id="persist">Protect my data</button>'}<button class="btn primary" id="exp">Export backup</button><button class="btn" id="imp">Restore backup…</button><input type="file" id="file" accept=".zip,application/zip" hidden></div><p class="mono" id="msg" role="status" style="margin-top:8px"></p></div>
+    <div class="box" id="sys"><h3>This computer</h3><p>Reading…</p></div>
     <div class="box"><h3>Saved work (${recs.length})</h3>${recs.length ? `<table class="lib"><tr><th>Name</th><th>App</th><th>Size</th><th>Saved</th></tr>${recs.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.app)}</td><td>${r.size ? fmt(r.size) : '—'}</td><td>${new Date(r.updated).toLocaleString()}</td></tr>`).join('')}</table>` : '<p>Nothing saved in the library yet. Apps save here through <span class="mono">NexOp.library</span>.</p>'}</div></div>`;
+  systemInfo().then((i) => { el.querySelector('#sys').innerHTML = `<h3>This computer</h3><p>${i.cores} logical cores · memory ${i.memory} · graphics: ${esc(i.gpu)}${i.soft ? ' <b>(software rendering: turn on hardware acceleration in Chrome, and on Windows set Chrome to "High performance" under Settings → System → Display → Graphics)</b>' : ''} · WebGPU ${i.webgpu ? 'yes' : 'no'}</p>`; });
   const msg = (t) => { el.querySelector('#msg').textContent = t; };
   el.querySelector('#persist')?.addEventListener('click', async () => { const r = await requestPersistence(); msg(r.persisted ? 'Protected.' : 'The browser declined. Use backups.'); paintLibrary(el); });
   el.querySelector('#exp').addEventListener('click', async () => {
@@ -202,8 +250,13 @@ async function start() {
   });
   addEventListener('hashchange', () => { fromHash(); commit(); });
   addEventListener('online', paintChip); addEventListener('offline', paintChip);
-  load(); fromHash(); commit(); paintChip();
+  load(); fromHash(); commit(); paintChip(); setTimeout(() => (window.__nexopBooted = true), 3000);
   requestPersistence().catch(() => {});
+  // Chrome's own install icon appears in the address bar too; this is the same thing inside the app
+  let installEvt = null; const ib = $('install');
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; ib.hidden = false; });
+  ib.onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; ib.hidden = true; };
+  addEventListener('appinstalled', () => { ib.hidden = true; });
   initSW().then(() => {
     // after first paint, pre-fetch every live app for offline use (skipped on Data Saver)
     if (!navigator.connection?.saveData) MODULES.filter((m) => m.status === 'live').forEach((m) => ensureApp(m.id));
