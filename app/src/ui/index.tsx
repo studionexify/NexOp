@@ -357,10 +357,12 @@ function useHeadFold(on: boolean, headH: () => number) {
 }
 
 /** A page: fixed head (title, actions, tabs, toolbar) + its own scroll area. Phone: the head floats over the list and slides away while scrolling down. */
-export function Page({ title, sub, actions, tabs, primary, toolbar, strip, detail, children }: {
+export function Page({ title, sub, actions, tabs, primary, toolbar, strip, detail, narrow, children }: {
   title: string; sub?: string; actions?: ComponentChildren; tabs?: { href: string; label: string }[]; /** Phone: only these views are shown on top, the rest open from "More views". */ primary?: { href: string; label: string }[]; toolbar?: ComponentChildren; /** Always-visible band under the toolbar (outside the scroll area). */ strip?: ComponentChildren;
   /** Pass to show an inline detail column (undefined = plain page). */ detail?: ComponentChildren | null; children: ComponentChildren;
+  /** Reading width on big screens: head and content centred, not stretched edge to edge. */ narrow?: boolean;
 }) {
+  const nw = narrow ? " w-full max-w-3xl mx-auto" : "";
   const phone = isPhone.value;
   const headRef = useRef<HTMLDivElement>(null);
   const [hh, setHh] = useState(0);
@@ -372,7 +374,7 @@ export function Page({ title, sub, actions, tabs, primary, toolbar, strip, detai
   const fold = useHeadFold(phone, () => hh);
   const folded = phone && !fold.open;
   const head = (
-    <header class="flex items-center gap-2 md:gap-3 min-w-0 max-md:min-h-10">
+    <header class={"flex items-center gap-2 md:gap-3 min-w-0 max-md:min-h-10" + nw}>
       <div class="min-w-0 flex-1 flex items-center gap-2">
         <h1 class="t-title min-w-0 md:shrink-0 flex items-center gap-2 md:gap-2.5 max-md:text-[18px] max-md:leading-tight"><span aria-hidden="true" class="w-1.5 h-6 max-md:h-5 rounded-full bg-acc shrink-0" /><span class="min-w-0 md:whitespace-nowrap">{title}</span></h1>
         {sub && <Tip text={sub} />}
@@ -399,7 +401,7 @@ export function Page({ title, sub, actions, tabs, primary, toolbar, strip, detai
           <Split detail={detail}>{children}</Split>
         ) : (
           <div class="page-scroll h-full overflow-y-auto overscroll-contain px-3 md:px-5 2xl:px-6 py-3 md:py-4">
-            <div class="flex flex-col gap-4">
+            <div class={"flex flex-col gap-4" + nw}>
               {children}
             </div>
           </div>

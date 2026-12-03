@@ -7,11 +7,11 @@ import { Button, Empty, Field, inputCls, Page, Sheet } from "../ui";
 
 export default function RetailProducts() {
   const [q, setQ] = useState(""), [cat, setCat] = useState(""), [ed, setEd] = useState<RtProduct | null>(null);
-  if (me.value?.role !== "owner") return <Page title="Shop products"><Empty title="Only the owner can open this page" /></Page>;
+  if (me.value?.role !== "owner") return <Page narrow title="Shop products"><Empty title="Only the owner can open this page" /></Page>;
   const list = rtProductsSig.value.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()) && (!cat || p.cat === cat)).sort((a, b) => a.name.localeCompare(b.name));
   const blank = (): RtProduct => ({ id: uid(), name: "", mrp: 0, cat: cat || undefined });
   return (
-    <Page title="Shop products" sub="Designs we keep in shops. A shop price applies to all its pieces, old ones too." actions={<><Button variant="ghost" onClick={() => navigate("/nexder")}>Nexder</Button><Button onClick={() => setEd(blank())}>Add product</Button></>}>
+    <Page narrow title="Shop products" sub="Designs we keep in shops. A shop price applies to all its pieces, old ones too." actions={<><Button variant="ghost" onClick={() => navigate("/nexder")}>Nexder</Button><Button onClick={() => setEd(blank())}>Add product</Button></>}>
       <div class="flex gap-2">
         <input class={inputCls + " h-10 flex-1"} placeholder="Search" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         <select class={inputCls + " h-10 !w-40"} value={cat} onChange={(e) => setCat(e.currentTarget.value)}><option value="">All categories</option>{rtCatsSig.value.map((c) => <option key={c}>{c}</option>)}</select>

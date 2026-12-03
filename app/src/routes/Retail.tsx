@@ -28,7 +28,7 @@ export default function Retail() {
   const open = rtShopsSig.value.find((s) => s.id === openId);
   if (open) return <ShopPage s={open} back={() => setOpenId(null)} onEdit={() => setEdit(open)} write={write} editing={edit} closeEdit={() => setEdit(null)} />;
   return (
-    <Page title="Shop Retail" sub="Our products kept in shops. At each visit, count what is left; sold and money are worked out."
+    <Page narrow title="Shop Retail" sub="Our products kept in shops. At each visit, count what is left; sold and money are worked out."
       actions={write && <>{me.value?.role === "owner" && <Button variant="outline" onClick={() => navigate("/nexder/shops")}>Products</Button>}<Button onClick={() => setEdit(newShop())}>Add shop</Button></>}>
       <SubTabs value={tab} onChange={setTab} items={[["shops", "Shops"], ["designs", "Where designs are"]]} />
       {tab === "shops" ? <>
@@ -66,7 +66,7 @@ function ShopPage({ s, back, onEdit, write, editing, closeEdit }: { s: RtShop; b
   const [pay, setPay] = useState(false);
   const t = totals(s), ids = Object.keys(s.shelf).sort(byName);
   return (
-    <Page title={s.name} sub={`${s.area} · shop keeps ${s.margin}%`}
+    <Page narrow title={s.name} sub={`${s.area} · shop keeps ${s.margin}%`}
       actions={<><Button variant="ghost" onClick={back}>All shops</Button>{write && <><Button variant="outline" onClick={onEdit}>Profile</Button><Button onClick={() => setVisit(true)}>New visit</Button></>}</>}>
       <div class="grid grid-cols-2 gap-2">
         <KV label="On shelf" value={`${shelfPieces(s)} pcs`} /><KV label="Shelf value" value={inr(shelfValue(s))} strong />
