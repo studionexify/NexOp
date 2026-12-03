@@ -94,12 +94,21 @@ function applyUpdates() {
   if (waitingSW) waitingSW.postMessage('SKIP_WAITING'); // controllerchange then reloads the shell
   $('update').hidden = true;
 }
+/* Someone is mid-task (a window/form open or typing) in any open app: don't reload under them. */
+function busy() {
+  for (const f of document.querySelectorAll('iframe')) { try { const d = f.contentDocument; if (d?.querySelector('[aria-modal]') || /^(INPUT|TEXTAREA|SELECT)$/.test(d?.activeElement?.tagName ?? '')) return true; } catch {} }
+  return false;
+}
+let idleTimer = 0;
+/* A new version applies itself as soon as nobody is mid-task, so every device runs the same version within minutes. */
+function applyWhenIdle() { clearInterval(idleTimer); if (!busy()) return applyUpdates(); idleTimer = setInterval(() => { if (!busy()) { clearInterval(idleTimer); applyUpdates(); } }, 10_000); }
 function offer(w) {
   waitingSW = w;
   if (!window.__nexopBooted) return applyUpdates(); // still launching: apply silently
   $('update').hidden = false; $('updateBtn').onclick = applyUpdates;
+  applyWhenIdle();
 }
-NexOp.checkUpdates = async () => { await regRef?.update().catch(() => {}); await checkAll(); if (pendingReload.size && !waitingSW) $('update').hidden = false; $('updateBtn').onclick = applyUpdates; };
+NexOp.checkUpdates = async () => { await regRef?.update().catch(() => {}); await checkAll(); if (pendingReload.size && !waitingSW) { $('update').hidden = false; applyWhenIdle(); } $('updateBtn').onclick = applyUpdates; };
 NexOp.applyUpdates = applyUpdates;
 async function initSW() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return paintChip();
@@ -116,7 +125,7 @@ async function initSW() {
     swReady = !!(await caches.match('index.html'));
     let last = Date.now();
     const poll = () => { if (Date.now() - last > 60_000) { last = Date.now(); NexOp.checkUpdates(); } };
-    setInterval(() => { last = 0; poll(); }, 30 * 60 * 1000);
+    setInterval(() => { last = 0; poll(); }, 2 * 60 * 1000);
     addEventListener('online', poll); document.addEventListener('visibilitychange', () => {
       clearTimeout(hiddenTimer);
       if (document.hidden) hiddenTimer = setTimeout(() => (waitingSW || pendingReload.size) && applyUpdates(), 60_000);

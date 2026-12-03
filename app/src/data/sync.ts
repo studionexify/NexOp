@@ -342,7 +342,7 @@ export async function initSync() {
   const c = await client();
   addEventListener("online", () => { if (retryStart && !org) start(retryStart); else push(); });
   addEventListener("offline", () => (syncState.value = "offline"));
-  document.addEventListener("visibilitychange", () => { if (document.hidden) push(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) push(); else if (org) catchUp().then(push).catch(() => {}); }); // back on screen: a phone may have missed live changes while asleep
   c.auth.onAuthStateChange((ev, s) => {
     if (ev === "SIGNED_OUT") { channel?.unsubscribe(); memberChannel?.unsubscribe(); setSyncSink(null); org = ""; cloudUser.value = null; sessionSig.value = null; syncState.value = "signed-out"; }
     else if (s?.user && !org && (ev === "SIGNED_IN" || ev === "INITIAL_SESSION")) setTimeout(() => start(s.user.id));
