@@ -1,19 +1,23 @@
 /* Nexder · Shop products (owner only): what we keep in shops, with a price per shop, cost, HSN and GST. */
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { inr, me, shrinkImage, uid } from "../data";
 import { hsnSig } from "../data/invoicing";
-import { nexderCatsSig } from "../data/nexder";
+import { addCategory, nexderCatsSig } from "../data/nexder";
 import { putProduct, rtCatsSig, rtProductsSig, rtShopsSig, type RtProduct } from "../data/retail";
 import { Button, Empty, Field, inputCls, Page, Sheet } from "../ui";
 
 const TABS = [{ href: "/nexder", label: "Designs" }, { href: "/nexder/shops", label: "Shop products" }];
 const GST = [0, 5, 12, 18, 28];
 const n = (v: string) => (v === "" ? undefined : Math.max(0, Number(v) || 0));
-const addCat = (c?: string) => { c = c?.trim(); if (c && !rtCatsSig.value.includes(c)) rtCatsSig.value = [...rtCatsSig.value, c].sort(); };
+/* One category list for all of Nexder: shop products use the Nexder categories (by name); a new one typed here is made in Nexder. */
+const addCat = (c?: string) => { if (c?.trim()) addCategory(c); };
+const catNames = () => nexderCatsSig.value.filter((c) => !c.archived).map((c) => c.name).sort((a, b) => a.localeCompare(b));
 
 export default function RetailProducts() {
   const [q, setQ] = useState(""), [cat, setCat] = useState(""), [ed, setEd] = useState<RtProduct | null>(null);
   const [sel, setSel] = useState<string[] | null>(null), [bulk, setBulk] = useState(false);
+  // once: categories made here before they were shared with Nexder
+  useEffect(() => { if (me.value?.role === "owner") [...rtCatsSig.value, ...rtProductsSig.value.map((p) => p.cat)].forEach((c) => addCat(c)); }, []);
   if (me.value?.role !== "owner") return <Page narrow title="Shop products"><Empty title="Only the owner can open this page" /></Page>;
   const list = rtProductsSig.value.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()) && (!cat || (cat === "__none" ? !p.cat : p.cat === cat))).sort((a, b) => a.name.localeCompare(b.name));
   const blank = (): RtProduct => ({ id: uid(), name: "", mrp: 0, gst: 18, hsn: hsnSig.value[0]?.code, cat: cat && cat !== "__none" ? cat : undefined });
@@ -24,7 +28,7 @@ export default function RetailProducts() {
         : <><Button variant="outline" onClick={() => setSel([])}>Select</Button><Button icon="plus" onClick={() => setEd(blank())}>Add product</Button></>}>
       <div class="flex gap-2">
         <input type="search" class={inputCls + " h-10 flex-1"} placeholder="Search" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-        <select class={inputCls + " h-10 !w-44"} value={cat} onChange={(e) => setCat(e.currentTarget.value)}><option value="">All categories</option><option value="__none">No category</option>{rtCatsSig.value.map((c) => <option key={c}>{c}</option>)}</select>
+        <select class={inputCls + " h-10 !w-44"} value={cat} onChange={(e) => setCat(e.currentTarget.value)}><option value="">All categories</option><option value="__none">No category</option>{catNames().map((c) => <option key={c}>{c}</option>)}</select>
       </div>
       {sel && list.length > 0 && <label class="flex items-center gap-2 text-[13px] px-3"><input type="checkbox" checked={list.every((p) => sel.includes(p.id))} onChange={(e) => setSel(e.currentTarget.checked ? list.map((p) => p.id) : [])} />Select all {list.length} shown · {sel.length} selected</label>}
       {!list.length ? <Empty title="No products" /> : <div class="listbox flex flex-col">{list.map((p) => (
@@ -43,7 +47,7 @@ export default function RetailProducts() {
 /** Category box: on focus a list of every category (shop + Nexder), A→Z, filtered as you type; a new name can be typed and added. */
 function CatPick({ v, on }: { v: string; on: (v: string) => void }) {
   const [open, setOpen] = useState(false);
-  const all = [...new Set([...rtCatsSig.value, ...nexderCatsSig.value.map((c) => c.name)])].sort((a, b) => a.localeCompare(b));
+  const all = catNames();
   const t = v.trim().toLowerCase(), shown = all.filter((c) => c.toLowerCase().includes(t)), isNew = t && !all.some((c) => c.toLowerCase() === t);
   const pick = (c: string) => { on(c); setOpen(false); };
   return <div class="relative">
