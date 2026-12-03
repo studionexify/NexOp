@@ -1,9 +1,9 @@
 /** Nexder: the studio's library of designs. Originals live in Google Drive, previews in Supabase Storage; Emerald keeps no files. */
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { lazy } from "../router";
+import { lazy, navigate } from "../router";
 import { ask, Button, Empty, isDesktop, Field, Icon, inputCls, Page, Sheet } from "../ui";
-import { inr, log, ordersSig, shortDate, usersSig, can, type Order } from "../data";
+import { inr, log, ordersSig, shortDate, usersSig, can, me, type Order } from "../data";
 import {
   addCategory, assignable, catsOf, cleanLink, nexderDesignersSig, assignToOrder, blankDraft, buildPack, canStream, catName, draftOf, draftReady, fmtBytes, incomplete, loadResumable, resumableSig, resumeUploads, priceUndoSig, setPriceUndo, markSeen,
   MEMORY_ZIP, newBytes, nexderCatsSig, nexderDesignsSig, nexderReady, nextCode, nextNo, openSink, packBytes, packPlan, saveDraft, sharedWithMe, syncTrash, unseenShares,
@@ -174,6 +174,7 @@ export default function Nexder() {
           {writable && <button type="button" class={menuItem} onClick={() => setDlg("recover")}><Icon name="archive" size={14} /> Recover from Drive</button>}
           {nexderReady && designs.length > 0 && <button type="button" class={menuItem} onClick={() => setDlg("storage")}><Icon name="archive" size={14} /> Storage</button>}
         </Pop>}
+        {me.value?.role === "owner" && <Button variant="outline" onClick={() => navigate("/nexder/shops")}>Shop products</Button>}
         {writable && <Button icon="plus" onClick={() => { setPanel({ k: "new" }); }}>New design</Button>}</>}
       toolbar={<>
         <label class="relative w-full md:w-[260px]"><span class="sr-only">Search designs</span><span class="absolute left-3 top-2.5 text-c2 pointer-events-none"><Icon name="search" size={13} /></span>
