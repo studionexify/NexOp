@@ -46,13 +46,15 @@ export default function RetailProducts() {
 
 /** Category box: on focus a list of every category (shop + Nexder), A→Z, filtered as you type; a new name can be typed and added. */
 function CatPick({ v, on }: { v: string; on: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [typed, setTyped] = useState(false);
   const all = catNames();
-  const t = v.trim().toLowerCase(), shown = all.filter((c) => c.toLowerCase().includes(t)), isNew = t && !all.some((c) => c.toLowerCase() === t);
-  const pick = (c: string) => { on(c); setOpen(false); };
+  // full list on open; filter only once the user types
+  const t = typed ? v.trim().toLowerCase() : "", shown = all.filter((c) => c.toLowerCase().includes(t)), isNew = t && !all.some((c) => c.toLowerCase() === t);
+  const pick = (c: string) => { on(c); setOpen(false); setTyped(false); };
+  const show = () => { setOpen(true); setTyped(false); };
   return <div class="relative">
-    <input class={inputCls + " h-10"} value={v} placeholder="Choose or type a new one" onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
-      onInput={(e) => { on(e.currentTarget.value); setOpen(true); }} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); if (e.key === "Enter") { e.preventDefault(); if (shown.length === 1 && !isNew) pick(shown[0]); else setOpen(false); } }} />
+    <input class={inputCls + " h-10"} value={v} placeholder="Choose or type a new one" onFocus={show} onClick={show} onBlur={() => setTimeout(() => setOpen(false), 150)}
+      onInput={(e) => { on(e.currentTarget.value); setOpen(true); setTyped(true); }} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); if (e.key === "Enter") { e.preventDefault(); if (shown.length === 1 && !isNew) pick(shown[0]); else setOpen(false); } }} />
     {open && (shown.length > 0 || isNew) && <div class="absolute z-10 left-0 right-0 top-full mt-1 max-h-60 overflow-auto rounded-lg border border-line bg-c0 shadow-lg py-1">
       {shown.map((c) => <button type="button" key={c} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)} class={`block w-full text-left px-3 py-2 text-[13px] hover:bg-c1 cursor-pointer ${c === v ? "font-semibold" : ""}`}>{c}</button>)}
       {isNew && <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(v.trim())} class="block w-full text-left px-3 py-2 text-[13px] hover:bg-c1 cursor-pointer border-t border-line">+ Add new category “{v.trim()}”</button>}
@@ -99,8 +101,10 @@ function Editor({ p, close }: { p: RtProduct; close: () => void }) {
 }
 
 /** Bulk edit: only the fields filled in are changed on every selected product. */
+const CLEAR: [string, string][] = [["cat", "Category"], ["hsn", "HSN"], ["cost", "Our cost"], ["px", "Shop prices (back to MRP)"], ["photo", "Photo"], ["note", "Notes"]];
+
 function Bulk({ ids, close }: { ids: string[]; close: (done: boolean) => void }) {
-  const [c, setC] = useState(""), [mrp, setMrp] = useState(""), [gst, setGst] = useState(""), [hsn, setHsn] = useState(""), [off, setOff] = useState(""), [px, setPx] = useState<Record<string, string>>({});
+  const [c, setC] = useState(""), [mrp, setMrp] = useState(""), [gst, setGst] = useState(""), [hsn, setHsn] = useState(""), [off, setOff] = useState(""), [px, setPx] = useState<Record<string, string>>({}), [clr, setClr] = useState<string[]>([]);
   const save = () => {
     addCat(c);
     rtProductsSig.value = rtProductsSig.value.map((p) => {
@@ -111,6 +115,7 @@ function Bulk({ ids, close }: { ids: string[]; close: (done: boolean) => void })
       if (gst !== "") x.gst = Number(gst);
       if (hsn) x.hsn = hsn;
       if (off) x.off = off === "1";
+      for (const k of clr) if (k === "px") x.px = {}; else delete (x as any)[k];
       for (const [s, v] of Object.entries(px)) { const k = n(v); if (k === 0 || v === "-") delete x.px![s]; else if (k) x.px![s] = k; }
       return x;
     });
@@ -127,5 +132,7 @@ function Bulk({ ids, close }: { ids: string[]; close: (done: boolean) => void })
     {rtShopsSig.value.length > 0 && <fieldset class="flex flex-col gap-2 mt-3"><legend class="text-[11px] font-medium text-c3 mb-1">Price in each shop (0 = back to MRP)</legend>
       {rtShopsSig.value.map((s) => <label key={s.id} class="flex items-center gap-2 text-[13px]"><span class="flex-1 truncate">{s.name}</span>
         <input class={inputCls + " h-10 !w-28"} inputMode="numeric" placeholder="No change" value={px[s.id] ?? ""} onInput={(e) => setPx({ ...px, [s.id]: e.currentTarget.value })} /></label>)}</fieldset>}
+    <fieldset class="flex flex-wrap gap-x-4 gap-y-2 mt-3"><legend class="text-[11px] font-medium text-c3 mb-1">Remove from the selected products</legend>
+      {CLEAR.map(([k, l]) => <label key={k} class="flex items-center gap-2 text-[13px] cursor-pointer"><input type="checkbox" checked={clr.includes(k)} onChange={() => setClr(clr.includes(k) ? clr.filter((x) => x !== k) : [...clr, k])} />{l}</label>)}</fieldset>
   </Sheet>;
 }
