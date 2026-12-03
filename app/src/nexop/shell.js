@@ -11,6 +11,8 @@ const NexOp = (window.NexOp = { library, backup, verifyLicence, online: { enable
 
 /* Phone = Emerald alone, full screen, no tab bar (as when it was its own app). Tablets and computers keep the browser-style shell. */
 const PHONE = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600;
+// A phone opens Emerald as the page itself, not in a frame: a frame gets no safe-area insets or home-screen height (status-bar overlap, dead band, page scroll).
+if (PHONE) location.replace('emerald.html' + location.hash);
 if (PHONE) {
   document.documentElement.classList.add('phone');
   document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');

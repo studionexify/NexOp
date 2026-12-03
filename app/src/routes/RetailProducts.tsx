@@ -34,8 +34,11 @@ function Editor({ p, close }: { p: RtProduct; close: () => void }) {
   const err = !f.name.trim() ? "Enter a name" : !(f.mrp > 0) ? "Enter the price" : "";
   return <Sheet full onClose={close} title={p.name ? "Edit product" : "Add product"} footer={<div class="flex gap-2 items-center w-full"><span class="text-red text-[12px] flex-1">{err}</span><Button disabled={!!err} onClick={() => { putProduct({ ...f, name: f.name.trim() }); close(); }}>Save</Button></div>}>
     <div class="flex flex-col gap-3">
-      <div class="flex items-center gap-3">{f.photo ? <img src={f.photo} alt="" class="w-16 h-16 rounded-lg object-cover" /> : <span class="w-16 h-16 rounded-lg bg-c1" />}
-        <label class="underline cursor-pointer text-[13px]">{f.photo ? "Change photo" : "Add photo"}<input type="file" accept="image/*" class="hidden" onChange={async (e) => { const file = e.currentTarget.files?.[0]; if (file) up({ photo: await shrinkImage(file, 256, 0.8) }); }} /></label></div>
+      <label tabIndex={0} title="Click to choose, or paste a picture (Ctrl/⌘+V)" class="flex items-center gap-3 cursor-pointer text-[13px] rounded-lg focus:outline focus:outline-2 focus:outline-accent"
+        onPaste={async (e) => { const file = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (file) { e.preventDefault(); e.stopPropagation(); up({ photo: await shrinkImage(file, 256, 0.8) }); } }}>
+        {f.photo ? <img src={f.photo} alt="" class="w-16 h-16 rounded-lg object-cover" /> : <span class="w-16 h-16 rounded-lg bg-c1 grid place-items-center text-c3 text-[10px] text-center">Paste or tap</span>}
+        <span class="underline">{f.photo ? "Change photo" : "Add photo"}</span><span class="t-meta">or paste</span>
+        <input type="file" accept="image/*" class="hidden" onChange={async (e) => { const file = e.currentTarget.files?.[0]; if (file) up({ photo: await shrinkImage(file, 256, 0.8) }); }} /></label>
       <Field label="Name"><input class={inputCls + " h-10"} value={f.name} onInput={(e) => up({ name: e.currentTarget.value })} /></Field>
       <Field label="Category"><input class={inputCls + " h-10"} list="rt-cats" value={f.cat ?? ""} onInput={(e) => up({ cat: e.currentTarget.value || undefined })} onBlur={() => { const c = f.cat?.trim(); if (c && !rtCatsSig.value.includes(c)) rtCatsSig.value = [...rtCatsSig.value, c].sort(); }} />
         <datalist id="rt-cats">{rtCatsSig.value.map((c) => <option key={c} value={c} />)}</datalist></Field>
