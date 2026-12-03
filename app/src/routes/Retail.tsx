@@ -4,7 +4,7 @@ import { navigate } from "../router";
 import { bizSig } from "../data/biz";
 import { can, inr, me, shortDate, shrinkImage, today, uid } from "../data";
 import {
-  gstinOk, newShop, ourShare, OUR_STATE, priceIn, putShop, rtProduct, rtProductsSig, rtShopsSig, saveVisit, shelfPieces, shelfValue, soldOf, soldValue, addValue, toCollect, totals,
+  gstinOk, newShop, rtLogSig, ourShare, OUR_STATE, priceIn, putShop, rtProduct, rtProductsSig, rtShopsSig, saveVisit, shelfPieces, shelfValue, soldOf, soldValue, addValue, toCollect, totals,
   type RtReg, type RtRow, type RtShop, type RtVisit,
 } from "../data/retail";
 import { ask, Button, Empty, Field, inputCls, KV, Page, Section, Sheet, SubTabs } from "../ui";
@@ -61,7 +61,7 @@ function Where() {
 }
 
 function ShopPage({ s, back, onEdit, write, editing, closeEdit }: { s: RtShop; back: () => void; onEdit: () => void; write: boolean; editing: RtShop | null; closeEdit: () => void }) {
-  const [tab, setTab] = useState<"shelf" | "visits" | "money">("shelf");
+  const [tab, setTab] = useState<"shelf" | "visits" | "money" | "log">("shelf");
   const [visit, setVisit] = useState(false);
   const [pay, setPay] = useState(false);
   const t = totals(s), ids = Object.keys(s.shelf).sort(byName);
@@ -72,7 +72,7 @@ function ShopPage({ s, back, onEdit, write, editing, closeEdit }: { s: RtShop; b
         <KV label="On shelf" value={`${shelfPieces(s)} pcs`} /><KV label="Shelf value" value={inr(shelfValue(s))} strong />
         <KV label="Sold" value={`${t.sold} pcs`} /><KV label="Damaged" value={`${t.dmg} pcs`} />
       </div>
-      <SubTabs value={tab} onChange={setTab} items={[["shelf", "On shelf"], ["visits", "Visits"], ["money", "Money"]]} />
+      <SubTabs value={tab} onChange={setTab} items={[["shelf", "On shelf"], ["visits", "Visits"], ["money", "Money"], ["log", "Shop activity"]]} />
       {tab === "shelf" && (ids.length ? <div class="listbox flex flex-col">{ids.map((id) => { const p = rtProduct(id); return (
         <div key={id} class="flex items-center gap-3 p-3 border-t border-line first:border-0"><Thumb src={p?.photo} name={p?.name ?? "?"} />
           <span class="flex-1 min-w-0"><b class="block truncate">{p?.name ?? "Removed design"}</b><span class="t-meta">{inr(priceIn(s, id))} each</span></span>
@@ -80,6 +80,7 @@ function ShopPage({ s, back, onEdit, write, editing, closeEdit }: { s: RtShop; b
         : <Empty title="Nothing on the shelf yet" action={write && <Button onClick={() => setVisit(true)}>First visit</Button>} />)}
       {tab === "visits" && (s.visits.length ? s.visits.map((v) => <VisitCard key={v.id} s={s} v={v} write={write} />) : <Empty title="No visits yet" />)}
       {tab === "money" && <Money s={s} write={write} onPay={() => setPay(true)} />}
+      {tab === "log" && <ShopLog s={s} />}
       {visit && <VisitSheet s={s} close={() => setVisit(false)} />}
       {pay && <PaySheet s={s} close={() => setPay(false)} />}
       {editing && <ProfileSheet s={editing} close={closeEdit} />}
@@ -89,9 +90,12 @@ function ShopPage({ s, back, onEdit, write, editing, closeEdit }: { s: RtShop; b
 
 function VisitCard({ s, v, write }: { s: RtShop; v: RtVisit; write: boolean }) {
   const set = (p: Partial<RtVisit>) => putShop({ ...s, visits: s.visits.map((x) => (x.id === v.id ? { ...x, ...p } : x)) });
+  // the shop's own answer from its login; a later OK after a problem counts
+  const said = rtLogSig.value.filter((l) => l.shop === s.id && l.visit === v.id && l.ev !== "opened").sort((a, b) => b.at.localeCompare(a.at))[0];
+  const st = v.st === 0 && said?.ev === "ok" ? 1 : v.st;
   return (
     <details class="listbox p-3">
-      <summary class="flex items-center gap-2 cursor-pointer"><b class="flex-1">{shortDate(v.d)}</b><span class="t-meta">{ST[v.st]}</span><span class="num font-semibold">{inr(soldValue(v))}</span></summary>
+      <summary class="flex items-center gap-2 cursor-pointer"><b class="flex-1">{shortDate(v.d)}</b><span class="t-meta">{ST[st]}</span><span class="num font-semibold">{inr(soldValue(v))}</span></summary>
       <div class="mt-2 flex flex-col">
         {[...v.rows].sort((a, b) => byName(a.p, b.p)).map((r) => (
           <div key={r.p} class="py-2 border-t border-line text-[13px]">
@@ -100,16 +104,24 @@ function VisitCard({ s, v, write }: { s: RtShop; v: RtVisit; write: boolean }) {
           </div>))}
         <KV label="Sold value" value={inr(soldValue(v))} /><KV label="New stock value" value={inr(addValue(v))} />
         {v.note && <p class="t-meta">Shop's note: {v.note}</p>}
+        {said && <p class="t-meta">{said.at} · shop login: {said.ev === "ok" ? "count is OK" : `problem — ${said.note ?? ""}`}</p>}
         <div class="flex flex-wrap gap-2 mt-2">
           {addValue(v) > 0 && <Button variant="outline" onClick={() => challan(s, v)}>Delivery slip PDF</Button>}
-          {write && v.st === 0 && <Button variant="outline" onClick={async () => { if (await ask("Has the shop checked the count and agreed?", { ok: "Shop said OK" })) set({ st: 1 }); }}>Shop said OK</Button>}
-          {write && v.st === 1 && <Button onClick={() => { const who = prompt("Who signed for the shop?"); if (who) set({ st: 2, signedBy: who }); }}>Slip signed</Button>}
-          {write && v.st < 2 && <Button variant="ghost" onClick={() => { const n = prompt("What does the shop say is wrong?", v.note ?? ""); if (n !== null) set({ note: n, st: 0 }); }}>Shop flagged a problem</Button>}
+          {write && st === 0 && <Button variant="outline" onClick={async () => { if (await ask("Has the shop checked the count and agreed?", { ok: "Shop said OK" })) set({ st: 1 }); }}>Shop said OK</Button>}
+          {write && st === 1 && <Button onClick={() => { const who = prompt("Who signed for the shop?"); if (who) set({ st: 2, signedBy: who }); }}>Slip signed</Button>}
+          {write && st < 2 && <Button variant="ghost" onClick={() => { const n = prompt("What does the shop say is wrong?", v.note ?? ""); if (n !== null) set({ note: n, st: 0 }); }}>Shop flagged a problem</Button>}
         </div>
         {v.signedBy && <p class="t-meta mt-1">Signed by {v.signedBy}</p>}
       </div>
     </details>
   );
+}
+
+/** What the shop did in its own login. */
+function ShopLog({ s }: { s: RtShop }) {
+  const l = rtLogSig.value.filter((x) => x.shop === s.id).sort((a, b) => b.at.localeCompare(a.at));
+  const what = (x: (typeof l)[number]) => x.ev === "opened" ? "Opened their page" : x.ev === "ok" ? "Said the count is OK" : `Flagged a problem: ${x.note ?? ""}`;
+  return l.length ? <div class="listbox p-3">{l.slice(0, 100).map((x) => <KV key={x.id} label={what(x)} value={<span class="t-meta">{x.at}</span>} />)}</div> : <Empty title="The shop has not used its login yet" hint="Create one in Settings → Team & users → Logins, role Shop." />;
 }
 
 function Money({ s, write, onPay }: { s: RtShop; write: boolean; onPay: () => void }) {
@@ -202,18 +214,18 @@ function ProfileSheet({ s, close }: { s: RtShop; close: () => void }) {
 }
 
 /** Delivery challan (CGST Rule 55): only the new pieces, with signature lines. Not an invoice. */
-async function challan(s: RtShop, v: RtVisit) {
+export async function challan(s: RtShop, v: RtVisit, prod: (id: string) => { name: string; hsn?: string } | undefined = rtProduct, b: { name: string; gstin?: string; address?: string } = bizSig.value) {
   const { jsPDF } = await import("jspdf");
-  const pdf = new jsPDF({ unit: "mm", format: "a4" }), b = bizSig.value, rs = (n: number) => "Rs. " + Math.round(n).toLocaleString("en-IN");
+  const pdf = new jsPDF({ unit: "mm", format: "a4" }), rs = (n: number) => "Rs. " + Math.round(n).toLocaleString("en-IN");
   let y = 16; const T = (t: string, x: number, al: "left" | "right" = "left") => pdf.text(t, x, y, { align: al });
   pdf.setFont("helvetica", "bold"); pdf.setFontSize(16); T("DELIVERY CHALLAN", 14); pdf.setFontSize(9); T(`No. DC-${v.d.replaceAll("-", "")}-${s.id.slice(0, 4).toUpperCase()}`, 196, "right");
   y += 6; pdf.setFont("helvetica", "normal"); T(`${b.name}${b.gstin ? " · GSTIN " + b.gstin : ""}`, 14); T(`Date ${v.d}`, 196, "right");
-  y += 5; T(b.address, 14); y += 8;
+  y += 5; T(b.address ?? "", 14); y += 8;
   pdf.setFont("helvetica", "bold"); T("To", 14); pdf.setFont("helvetica", "normal"); y += 5; T(s.legal || s.name, 14); y += 5;
   for (const t of [s.addr, s.gst ? "GSTIN " + s.gst : "", "Reason: goods sent for sale on approval (sale or return), not a sale"].filter(Boolean) as string[]) { T(t, 14); y += 5; }
   y += 3; pdf.setFont("helvetica", "bold"); T("Design", 14); T("HSN", 120); T("Pieces", 145, "right"); T("Price", 170, "right"); T("Value", 196, "right"); pdf.line(14, y + 2, 196, y + 2); y += 7; pdf.setFont("helvetica", "normal");
-  const lines = v.rows.filter((r) => r.add).sort((a, c) => byName(a.p, c.p));
-  for (const r of lines) { if (y > 260) { pdf.addPage(); y = 16; } const p = rtProduct(r.p); T((p?.name ?? "").slice(0, 60), 14); T(p?.hsn ?? "", 120); T(String(r.add), 145, "right"); T(rs(r.mrp), 170, "right"); T(rs(r.add * r.mrp), 196, "right"); y += 6; }
+  const lines = v.rows.filter((r) => r.add).sort((a, c) => (prod(a.p)?.name ?? "").localeCompare(prod(c.p)?.name ?? ""));
+  for (const r of lines) { if (y > 260) { pdf.addPage(); y = 16; } const p = prod(r.p); T((p?.name ?? "").slice(0, 60), 14); T(p?.hsn ?? "", 120); T(String(r.add), 145, "right"); T(rs(r.mrp), 170, "right"); T(rs(r.add * r.mrp), 196, "right"); y += 6; }
   pdf.line(14, y - 2, 196, y - 2); y += 3; pdf.setFont("helvetica", "bold"); T(`${lines.reduce((t, r) => t + r.add, 0)} pieces`, 145, "right"); T(rs(addValue(v)), 196, "right");
   y += 30; pdf.setFont("helvetica", "normal"); pdf.line(14, y, 80, y); pdf.line(130, y, 196, y); y += 5; T(`For ${b.name}`, 14); T("Received by (shop sign & stamp)", 130);
   pdf.save(`Challan ${s.name} ${v.d}.pdf`);

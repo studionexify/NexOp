@@ -17,6 +17,9 @@ export type RtShop = {
 export const rtProductsSig = persisted<RtProduct[]>("retailProducts", []);
 export const rtShopsSig = persisted<RtShop[]>("retailShops", []);
 export const rtCatsSig = persisted<string[]>("retailCats", []);
+/** Written only by the shop login (shop_log in the database): opened, count OK, problem. */
+export type RtLog = { id: string; shop: string; ev: "opened" | "ok" | "problem"; visit?: string; note?: string; by: string; at: string };
+export const rtLogSig = persisted<RtLog[]>("retailLog", []);
 
 export const OUR_STATE = "24";
 export const rtProduct = (id: string) => rtProductsSig.value.find((p) => p.id === id);

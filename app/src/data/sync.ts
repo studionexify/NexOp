@@ -288,6 +288,8 @@ async function start(userId: string) {
   retryStart = "";
   org = data.org; cloudUser.value = { id: userId, username: data.username, org, role: data.role };
   sessionSig.value = { userId, at: Date.now() };
+  // A shop login syncs nothing: it reads its own shop through shop_portal() only.
+  if (data.role === "shop") { syncState.value = "synced"; return; }
   await loadMembers();
   if (localGet("sync:known", null) === null) await fullSync("auto").catch(() => {});
   else { if (!revsReady) await backfillRevs(); reconcile(); await catchUp().catch(() => false); }
@@ -360,6 +362,12 @@ export async function cloudSignOut() {
   await (await client()).auth.signOut();
   try { Object.keys(localStorage).filter((k) => k.startsWith("emerald:")).forEach((k) => localStorage.removeItem(k)); } catch {}
   location.reload();
+}
+/** Shop portal: the signed-in shop's own data, and its activity log. */
+export async function shopRpc<T>(fn: "shop_portal" | "shop_log", args?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await (await client()).rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data as T;
 }
 /** Owner-only account actions, executed by the admin-users Edge Function. */
 export async function adminUsers(body: Record<string, unknown>): Promise<string | null> {
