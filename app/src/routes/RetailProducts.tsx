@@ -2,6 +2,7 @@
 import { useState } from "preact/hooks";
 import { inr, me, shrinkImage, uid } from "../data";
 import { hsnSig } from "../data/invoicing";
+import { nexderCatsSig } from "../data/nexder";
 import { putProduct, rtCatsSig, rtProductsSig, rtShopsSig, type RtProduct } from "../data/retail";
 import { Button, Empty, Field, inputCls, Page, Sheet } from "../ui";
 
@@ -39,6 +40,22 @@ export default function RetailProducts() {
   );
 }
 
+/** Category box: on focus a list of every category (shop + Nexder), A→Z, filtered as you type; a new name can be typed and added. */
+function CatPick({ v, on }: { v: string; on: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const all = [...new Set([...rtCatsSig.value, ...nexderCatsSig.value.map((c) => c.name)])].sort((a, b) => a.localeCompare(b));
+  const t = v.trim().toLowerCase(), shown = all.filter((c) => c.toLowerCase().includes(t)), isNew = t && !all.some((c) => c.toLowerCase() === t);
+  const pick = (c: string) => { on(c); setOpen(false); };
+  return <div class="relative">
+    <input class={inputCls + " h-10"} value={v} placeholder="Choose or type a new one" onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+      onInput={(e) => { on(e.currentTarget.value); setOpen(true); }} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); if (e.key === "Enter") { e.preventDefault(); if (shown.length === 1 && !isNew) pick(shown[0]); else setOpen(false); } }} />
+    {open && (shown.length > 0 || isNew) && <div class="absolute z-10 left-0 right-0 top-full mt-1 max-h-60 overflow-auto rounded-lg border border-line bg-c0 shadow-lg py-1">
+      {shown.map((c) => <button type="button" key={c} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)} class={`block w-full text-left px-3 py-2 text-[13px] hover:bg-c1 cursor-pointer ${c === v ? "font-semibold" : ""}`}>{c}</button>)}
+      {isNew && <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(v.trim())} class="block w-full text-left px-3 py-2 text-[13px] hover:bg-c1 cursor-pointer border-t border-line">+ Add new category “{v.trim()}”</button>}
+    </div>}
+  </div>;
+}
+
 function HsnPick({ v, on }: { v?: string; on: (v: string) => void }) {
   const codes = hsnSig.value;
   return <select class={inputCls + " h-10"} value={v ?? ""} onChange={(e) => on(e.currentTarget.value)}>
@@ -61,8 +78,7 @@ function Editor({ p, close }: { p: RtProduct; close: () => void }) {
       <div class="flex flex-col gap-3 min-w-0">
         <div class="grid grid-cols-2 gap-2">
           <Field label="Name"><input class={inputCls + " h-10"} value={f.name} onInput={(e) => up({ name: e.currentTarget.value })} /></Field>
-          <Field label="Category"><input class={inputCls + " h-10"} list="rt-cats" value={f.cat ?? ""} onInput={(e) => up({ cat: e.currentTarget.value || undefined })} />
-            <datalist id="rt-cats">{rtCatsSig.value.map((c) => <option key={c} value={c} />)}</datalist></Field>
+          <Field label="Category"><CatPick v={f.cat ?? ""} on={(c) => up({ cat: c || undefined })} /></Field>
           <Field label="Price (MRP ₹)"><input class={inputCls + " h-10"} inputMode="numeric" value={f.mrp || ""} onInput={(e) => up({ mrp: n(e.currentTarget.value) ?? 0 })} /></Field>
           <Field label="Our cost (₹)"><input class={inputCls + " h-10"} inputMode="numeric" value={f.cost ?? ""} onInput={(e) => up({ cost: n(e.currentTarget.value) })} /></Field>
           <Field label="HSN"><HsnPick v={f.hsn} on={(v) => up({ hsn: v || undefined })} /></Field>
@@ -98,7 +114,7 @@ function Bulk({ ids, close }: { ids: string[]; close: (done: boolean) => void })
   };
   return <Sheet wide onClose={() => close(false)} title={`Edit ${ids.length} products`} footer={<div class="flex gap-2 items-center w-full"><span class="t-meta flex-1">Blank fields stay as they are.</span><Button onClick={save}>Apply to {ids.length}</Button></div>}>
     <div class="grid grid-cols-2 gap-2">
-      <Field label="Category"><input class={inputCls + " h-10"} list="rt-cats-b" value={c} onInput={(e) => setC(e.currentTarget.value)} /><datalist id="rt-cats-b">{rtCatsSig.value.map((x) => <option key={x} value={x} />)}</datalist></Field>
+      <Field label="Category"><CatPick v={c} on={setC} /></Field>
       <Field label="Price (MRP ₹)"><input class={inputCls + " h-10"} inputMode="numeric" value={mrp} onInput={(e) => setMrp(e.currentTarget.value)} /></Field>
       <Field label="HSN"><HsnPick v={hsn} on={setHsn} /></Field>
       <Field label="GST %"><select class={inputCls + " h-10"} value={gst} onChange={(e) => setGst(e.currentTarget.value)}><option value="">No change</option>{GST.map((g) => <option key={g} value={g}>{g}%</option>)}</select></Field>
