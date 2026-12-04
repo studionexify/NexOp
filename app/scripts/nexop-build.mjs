@@ -10,7 +10,7 @@ const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirect
 const apps = JSON.parse(readFileSync(join(out, "apps.json"), "utf8"));
 for (const a of apps) {
   if (a.status !== "live" || a.core) continue;
-  const from = process.env["NEXOP_SRC_" + a.id.toUpperCase()];
+  const from = process.env["NEXOP_SRC_" + a.id.toUpperCase()] || (existsSync(join("modules", a.id)) ? join("modules", a.id) : "");
   if (!from || !existsSync(from)) {
     if (process.env.STRICT) throw new Error(`App "${a.id}" source missing (set NEXOP_SRC_${a.id.toUpperCase()})`);
     console.warn(`note: "${a.id}" not packaged (set NEXOP_SRC_${a.id.toUpperCase()}=<built folder>); listed as planned`);
