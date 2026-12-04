@@ -27,14 +27,20 @@ render(<App />, document.getElementById("app")!);
 
 if (import.meta.env.PROD && import.meta.env.MODE !== "artifact" && "serviceWorker" in navigator && location.protocol !== "file:")
 {
-  addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
-  // A new build is ready: swap to it the next time the app is in the background, so nobody sees a jump.
-  navigator.serviceWorker.addEventListener("message", (e) => {
-    if (e.data !== "emerald:update") return;
-    // Only after a minute in the background, so a quick switch to the camera or WhatsApp never loses a half-filled form.
+  // Opened on its own (phone): this page runs updates. Inside the NexOp shell (computer/tablet) the shell does it.
+  if (window.top === window) addEventListener("load", async () => {
+    const r = await navigator.serviceWorker.register("./sw.js").catch(() => null); if (!r) return;
+    const had = !!navigator.serviceWorker.controller;
+    // a new version switches in as soon as nobody is mid-task (no window/form open, not typing), so every device matches within minutes
+    const busy = () => !!document.querySelector("[aria-modal]") || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
     let t = 0;
-    const go = () => { clearTimeout(t); if (document.hidden) t = setTimeout(() => document.hidden && location.reload(), 60000) as any; };
-    document.addEventListener("visibilitychange", go);
+    const take = () => { const w = r.waiting; if (!w || !had) return; clearInterval(t); const go = () => { if (!busy()) { clearInterval(t); w.postMessage("SKIP_WAITING"); } }; go(); t = setInterval(go, 10000) as any; };
+    r.addEventListener("updatefound", () => r.installing?.addEventListener("statechange", take));
+    take();
+    let done = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !done) { done = true; location.reload(); } });
+    setInterval(() => r.update().catch(() => {}), 2 * 60 * 1000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) r.update().catch(() => {}); });
   });
 }
 

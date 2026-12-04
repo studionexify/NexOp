@@ -3,7 +3,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { lazy } from "../router";
 import { ask, Button, Empty, isDesktop, Field, Icon, inputCls, Page, Sheet } from "../ui";
-import { inr, log, ordersSig, shortDate, usersSig, can, type Order } from "../data";
+import { inr, log, ordersSig, shortDate, usersSig, can, me, type Order } from "../data";
 import {
   addCategory, assignable, catsOf, cleanLink, nexderDesignersSig, assignToOrder, blankDraft, buildPack, canStream, catName, draftOf, draftReady, fmtBytes, incomplete, loadResumable, resumableSig, resumeUploads, priceUndoSig, setPriceUndo, markSeen,
   MEMORY_ZIP, newBytes, nexderCatsSig, nexderDesignsSig, nexderReady, nextCode, nextNo, openSink, packBytes, packPlan, saveDraft, sharedWithMe, syncTrash, unseenShares,
@@ -121,6 +121,8 @@ function Cell({ d, k }: { d: NxDesign; k: ColKey }) {
   }
 }
 
+const NEXDER_TABS = [{ href: "/nexder", label: "Designs" }, { href: "/nexder/shops", label: "Shop products" }];
+
 export default function Nexder() {
   const designs = nexderDesignsSig.value, cats = nexderCatsSig.value.filter((c) => !c.archived);
   const [q, setQ] = useState(""), [cat, setCat] = useState(""), [view, setView] = useState<"all" | "shared">("all");
@@ -165,7 +167,7 @@ export default function Nexder() {
   const windowOpen = panel && (panel.k === "new" || panel.k === "edit");
 
   return (
-    <Page title="Nexder" sub="Designs, photos and files. Photos and files are kept in Google Drive; Emerald shows small copies."
+    <Page title="Nexder" tabs={me.value?.role === "owner" ? NEXDER_TABS : undefined} sub="Designs, photos and files. Photos and files are kept in Google Drive; Emerald shows small copies."
       actions={<>
         {designs.length > 0 && (mode === "off" ? <Button variant="outline" onClick={() => { setMode("pick"); setPanel(null); }}>Select</Button> : <Button variant="outline" onClick={stopSelect}>Cancel selection</Button>)}
         {(writable || sorted.length > 0 || (nexderReady && designs.length > 0)) && <Pop label="More" icon="more" menu>

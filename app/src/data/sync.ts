@@ -288,6 +288,8 @@ async function start(userId: string) {
   retryStart = "";
   org = data.org; cloudUser.value = { id: userId, username: data.username, org, role: data.role };
   sessionSig.value = { userId, at: Date.now() };
+  // A shop login syncs nothing: it reads its own shop through shop_portal() only.
+  if (data.role === "shop") { syncState.value = "synced"; return; }
   await loadMembers();
   if (localGet("sync:known", null) === null) await fullSync("auto").catch(() => {});
   else { if (!revsReady) await backfillRevs(); reconcile(); await catchUp().catch(() => false); }
@@ -340,7 +342,7 @@ export async function initSync() {
   const c = await client();
   addEventListener("online", () => { if (retryStart && !org) start(retryStart); else push(); });
   addEventListener("offline", () => (syncState.value = "offline"));
-  document.addEventListener("visibilitychange", () => { if (document.hidden) push(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) push(); else if (org) catchUp().then(push).catch(() => {}); }); // back on screen: a phone may have missed live changes while asleep
   c.auth.onAuthStateChange((ev, s) => {
     if (ev === "SIGNED_OUT") { channel?.unsubscribe(); memberChannel?.unsubscribe(); setSyncSink(null); org = ""; cloudUser.value = null; sessionSig.value = null; syncState.value = "signed-out"; }
     else if (s?.user && !org && (ev === "SIGNED_IN" || ev === "INITIAL_SESSION")) setTimeout(() => start(s.user.id));
@@ -360,6 +362,12 @@ export async function cloudSignOut() {
   await (await client()).auth.signOut();
   try { Object.keys(localStorage).filter((k) => k.startsWith("emerald:")).forEach((k) => localStorage.removeItem(k)); } catch {}
   location.reload();
+}
+/** Shop portal: the signed-in shop's own data, and its activity log. */
+export async function shopRpc<T>(fn: "shop_portal" | "shop_log", args?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await (await client()).rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data as T;
 }
 /** Owner-only account actions, executed by the admin-users Edge Function. */
 export async function adminUsers(body: Record<string, unknown>): Promise<string | null> {

@@ -2,7 +2,7 @@ import { lazy, navigate, path } from "./router";
 import { can, isExternal, me, moduleOf, sessionSig, usersSig } from "./data";
 import { Frame } from "./frame/Frame";
 import { Empty, Page } from "./ui";
-import { cloudEnabled, rejectedWrites, staleTaken, syncState } from "./data/sync";
+import { cloudEnabled, cloudUser, rejectedWrites, staleTaken, syncState } from "./data/sync";
 import { signal } from "@preact/signals";
 import { storageFailed } from "./data/store";
 
@@ -56,6 +56,8 @@ const routes: [string, any][] = [
   ["/workshop/filament", L(ws, "Filament")], // old link
   ["/workshop/packing", L(ws, "PackStock")],
   ["/nexder", D(() => import("./routes/Nexder"))],
+  ["/nexder/shops", D(() => import("./routes/RetailProducts"))],
+  ["/retail", D(() => import("./routes/Retail"))],
   ["/calculator", L(() => import("./routes/NexcalSkin"), "NexcalFdm")],
   ["/calculator/nexres", L(() => import("./routes/NexcalSkin"), "NexcalResin")],
   ["/mauny", L(() => import("./routes/MaunyHome"), "MaunyHome")],
@@ -75,6 +77,8 @@ const routes: [string, any][] = [
   ["/settings/business", L(g, "SettingsPage")],
 ];
 
+const ShopPortal = D(() => import("./routes/ShopPortal"));
+
 function NotFound() {
   return <Page title="Not found"><Empty title="This page doesn't exist" action={<a class="underline" href="/">Go home</a>} /></Page>;
 }
@@ -93,6 +97,7 @@ export function App() {
   if (cloudEnabled) {
     const st = syncState.value;
     // A device that was signed in opens straight away from its local copy; the cloud check finishes in the background.
+    if (cloudUser.value?.role === "shop") return <ShopPortal />;
     if (!me.value) return st === "signed-out" || st === "error" || slowCheck.value ? <SignIn /> : null;
   }
   if (!me.value) { const o = usersSig.value.find((u) => u.role === "owner"); if (o) sessionSig.value = { userId: o.id, at: Date.now() }; return null; }
