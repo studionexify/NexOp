@@ -8,7 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 import { inspectSig, peek, Peeked } from "../ui/record";
 import { MAUNY_TABS } from "../nav";
 import { Bars, Line } from "../charts";
-import { askText, Icon, Pick, Button, Card, CardTitle, Chip, DetailHead, Empty, Fact, Field, inputCls, Page, Progress, Section, Stat, Status, SubTabs, Table } from "../ui";
+import { ask, askText, Icon, Pick, Button, Card, CardTitle, Chip, DetailHead, Empty, Fact, Field, inputCls, Page, Progress, Section, Stat, Status, SubTabs, Table } from "../ui";
 import { fyWindow, inWin, jobsSig, qcSig, historySig, daysBetween, STAGE_ORDER, STAGE_LABEL, TYPE_LABEL, rate, moduleOf } from "../data";
 import { shrinkImage, storeMedia } from "../data";
 import { MediaFile } from "../ui/media";
@@ -17,6 +17,7 @@ import {
   accountsSig, addBill, addExpense, addMoney, balanceOf, billChecks, billsSig, can, confirmBill, confirmLine, consSig, daySummary, expensesSig,
   financeSummary, fyOf, goalsSig, inr, invoicesSig, invTax, isExternal, loansSig, monthly, openingSig, 
   addStatementRows, rejectLine, shortDate, statementSig, suggest, today, transfer, uid, windowFor,
+  caDocsSig, CA_FOLDERS, me, toBin, type CaDoc,
   type Bill, type Goal, type GoalMetric, type MoneyKind,
 } from "../data";
 
@@ -527,6 +528,99 @@ export function Reports() {
       {tab === "cycle" && <Card><CardTitle>Median days per stage</CardTitle>{!cycle.length ? <NoData what="No stage moves recorded yet — cycle time starts counting from the first order moved in 2.0." /> :
         <Table rows={cycle} rowKey={(r) => r.id} onRow={peek} cols={[{ key: "s", label: "Stage", render: (r) => <b>{STAGE_LABEL[r.s]}</b> }, { key: "n", label: "Moves", align: "right", render: (r) => r.n }, { key: "m", label: "Median days", align: "right", render: (r) => r.m },
           { key: "o", label: "Outliers", render: (r) => r.out.length ? r.out.map((x) => <a key={x.order} class="underline mr-2" href="/work/orders">{x.order} ({x.days} d)</a>) : "—" }]} />}</Card>}
+    </Shell>
+  );
+}
+
+/* ======================================================= CA vault — Drive-style folders of GST documents for the CA */
+const MODES = { online: "Online", in_person: "In person", other: "Other" } as const;
+export function Vault() {
+  const [fy, setFy] = useState(fyOf(today()));
+  const [folder, setFolder] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<CaDoc | null>(null);
+  const [extra, setExtra] = useState<string[]>([]);
+  const docs = caDocsSig.value;
+  const folders = [...new Set([...CA_FOLDERS, ...extra, ...docs.map((d) => d.folder)])];
+  const fys = [...new Set([fyOf(today()), ...FYS, ...docs.map((d) => d.fy)])].sort().reverse();
+  const inFy = docs.filter((d) => d.fy === fy);
+  const ql = q.trim().toLowerCase();
+  const rows = (ql ? docs : inFy).filter((d) => (ql || d.folder === folder) && (!ql || [d.name, d.party, d.gstin, d.docNo, d.note, d.link, d.folder].some((x) => x?.toLowerCase().includes(ql)))).sort((a, b) => b.date.localeCompare(a.date));
+  const edit = can("gst", "full");
+  const save = (d: CaDoc) => { caDocsSig.value = caDocsSig.value.some((x) => x.id === d.id) ? caDocsSig.value.map((x) => (x.id === d.id ? d : x)) : [d, ...caDocsSig.value]; setOpen(d); };
+  const blank = (p: Partial<CaDoc>): CaDoc => ({ id: uid(), name: "", folder: folder ?? "Other", fy, date: today(), added: today(), by: me.value?.name, ...p });
+  const onFiles = (fl: FileList | null) => [...(fl ?? [])].forEach((file) => {
+    const done = (data?: string) => save(blank({ name: file.name, file: data && storeMedia(data, file.name), mime: file.type, size: file.size }));
+    if (file.type.startsWith("image/")) shrinkImage(file).then(done);
+    // shortcut: files over 8 MB keep only their details (the device store can't hold them), upgrade with a direct Drive upload
+    else if (file.size >= 8e6) done();
+    else { const r = new FileReader(); r.onload = () => done(String(r.result)); r.readAsDataURL(file); }
+  });
+  const addLink = () => askText("Link to the document (Drive, email, portal, order page…)", { ok: "Add link" }).then((v) => {
+    const link = v?.trim(); if (!link) return;
+    const url = /^https?:\/\//i.test(link) ? link : "https://" + link;
+    save(blank({ name: url.replace(/^https?:\/\//, "").slice(0, 60), link: url, mode: "online" }));
+  });
+  const newFolder = () => askText("Folder name", { ok: "Create folder" }).then((v) => { const n = v?.trim(); if (n) { setExtra([...extra, n]); setFolder(n); } });
+  const upd = (p: Partial<CaDoc>) => open && save({ ...open, ...p });
+  const txt = (k: "name" | "party" | "gstin" | "docNo" | "note" | "link" | "date") => ({ class: inputCls, disabled: !edit, value: open?.[k] ?? "", onInput: (e: Event) => upd({ [k]: (e.target as HTMLInputElement).value || undefined }) });
+  const icon = (d: CaDoc) => (d.link && !d.file ? "🔗" : d.mime?.startsWith("image/") ? "🖼️" : d.mime === "application/pdf" ? "📄" : /sheet|excel|csv/.test(d.mime ?? "") ? "📊" : "📁");
+  return (
+    <Shell title="CA vault" sub="Every sales receipt, purchase invoice and GST paper for the CA — filed by FY and folder, kept for good"
+      toolbar={<div class="flex flex-wrap items-center gap-2">
+        <Pick title="FY" value={fy} on={(v) => { setFy(v); setOpen(null); }} items={fys} label={(v) => `FY ${v}`} />
+        <input class={`${inputCls} max-w-64`} placeholder="Search all years…" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} aria-label="Search documents" />
+        {edit && <Button variant="outline" onClick={newFolder}>New folder</Button>}
+        {edit && <Button variant="outline" onClick={addLink}>Add link</Button>}
+      </div>}
+      detail={open && (
+        <div>
+          <DetailHead title={open.name || "Document"} onClose={() => setOpen(null)} />
+          {open.file && <div class="rounded-xl bg-c1 h-44 flex items-center justify-center text-xs text-c3 mb-3 overflow-hidden"><MediaFile v={open.file} alt={open.name} class="h-full object-contain" fallback="No preview" /></div>}
+          {!open.file && !open.link && <p class="text-xs mb-2 rounded-xl bg-c1 p-2">Only the details are kept for this file (over 8 MB). Add a link to where the original is stored.</p>}
+          {open.link && <a href={open.link} target="_blank" rel="noopener noreferrer" class="text-xs underline break-all block mb-2">{open.link}</a>}
+          <div class="grid grid-cols-2 gap-2">
+            <Field label="Name"><input {...txt("name")} /></Field>
+            <Field label="Folder"><select class={inputCls} disabled={!edit} value={open.folder} onChange={(e) => upd({ folder: (e.target as HTMLSelectElement).value })}>{folders.map((f) => <option key={f}>{f}</option>)}</select></Field>
+            <Field label="Document date"><input {...txt("date")} type="date" onInput={(e) => { const v = (e.target as HTMLInputElement).value; if (v) upd({ date: v, fy: fyOf(v) }); }} /></Field>
+            <Field label="Purchase / sale type"><select class={inputCls} disabled={!edit} value={open.mode ?? ""} onChange={(e) => upd({ mode: ((e.target as HTMLSelectElement).value || undefined) as CaDoc["mode"] })}><option value="">—</option>{Object.entries(MODES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+            <Field label="Party (vendor / customer)"><input {...txt("party")} /></Field>
+            <Field label="GSTIN"><input {...txt("gstin")} placeholder="24AAA…" /></Field>
+            <Field label="Invoice / receipt no."><input {...txt("docNo")} /></Field>
+            <Field label="Amount (₹)"><input class={inputCls} disabled={!edit} type="number" value={open.amount ?? ""} onInput={(e) => upd({ amount: Number((e.target as HTMLInputElement).value) || undefined })} /></Field>
+          </div>
+          <Field label="Link (order page, portal, email…)"><input {...txt("link")} placeholder="https://…" /></Field>
+          <Field label="Note"><input {...txt("note")} /></Field>
+          <p class="t-meta mt-2">FY {open.fy} · added {shortDate(open.added)}{open.by ? ` by ${open.by}` : ""}{open.size ? ` · ${(open.size / 1e6).toFixed(1)} MB` : ""}</p>
+          {edit && <div class="mt-3"><Button variant="outline" onClick={() => ask(`"${open.name}" will be moved to the Bin.`, { ok: "Delete document" }).then((ok) => { if (ok) { toBin("CA document", open, open.name, me.value?.name ?? ""); setOpen(null); } })}>Delete</Button></div>}
+        </div>
+      )}>
+      {!ql && folder && <div class="flex items-center gap-1 text-[13px] mb-1"><button class="underline cursor-pointer" onClick={() => { setFolder(null); setOpen(null); }}>FY {fy}</button><span class="text-c3">/</span><b>{folder}</b></div>}
+      {!ql && !folder ? (
+        <div class="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+          {folders.map((f) => { const n = inFy.filter((d) => d.folder === f); return (
+            <button key={f} onClick={() => setFolder(f)} class="rounded-[var(--radius-card)] border border-line bg-c0 p-3 text-left hover:bg-c1/60 cursor-pointer">
+              <div class="text-2xl" aria-hidden>📁</div><div class="font-semibold text-[13px] truncate">{f}</div>
+              <div class="t-meta">{n.length} file{n.length === 1 ? "" : "s"}{n.some((d) => d.amount) ? ` · ${inr(n.reduce((s, d) => s + (d.amount ?? 0), 0))}` : ""}</div>
+            </button>); })}
+        </div>
+      ) : <>
+        {edit && !ql && <label class="rounded-[var(--radius-card)] border border-dashed border-c2 px-3 py-2.5 text-center t-meta cursor-pointer block hover:bg-c0 mb-2">
+          Drop or choose any files — PDF, photo, Excel, Word, ZIP… into <b>{folder}</b>
+          <input type="file" multiple class="sr-only" onChange={(e) => { onFiles((e.target as HTMLInputElement).files); (e.target as HTMLInputElement).value = ""; }} />
+        </label>}
+        {rows.length ? <div class="listbox">
+          {rows.map((d) => (
+            <button key={d.id} onClick={() => setOpen(d)} class="w-full text-left grid grid-cols-[24px_minmax(0,1fr)_auto] md:grid-cols-[24px_minmax(0,1.4fr)_minmax(0,1fr)_90px_100px] gap-x-3 items-center px-3 py-2 md:py-0 md:h-9 hover:bg-c1/60 cursor-pointer text-[13px]">
+              <span aria-hidden>{icon(d)}</span>
+              <span class="min-w-0 truncate font-medium">{d.name || "Untitled"}{ql && <span class="t-meta ml-1.5">{d.folder} · FY {d.fy}</span>}</span>
+              <span class="hidden md:block t-meta truncate">{[d.party, d.docNo, shortDate(d.date)].filter(Boolean).join(" · ")}</span>
+              <span class="t-meta">{d.mode ? MODES[d.mode] : "—"}</span>
+              <span class="hidden md:block num text-right">{d.amount ? inr(d.amount) : "—"}</span>
+            </button>
+          ))}
+        </div> : <Empty title={ql ? "Nothing matches" : "This folder is empty"} />}
+      </>}
     </Shell>
   );
 }

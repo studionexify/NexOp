@@ -63,6 +63,7 @@ export const MAUNY_TABS = [
   { href: "/mauny/goals", label: "Goals" },
   { href: "/mauny/books", label: "Books" },
   { href: "/mauny/gst", label: "GST desk" },
+  { href: "/mauny/vault", label: "CA vault" },
   { href: "/mauny/reports", label: "Reports" },
   { href: "/mauny/accounts", label: "Statements & wallets" },
 ];

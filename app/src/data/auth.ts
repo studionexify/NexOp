@@ -70,6 +70,6 @@ export function moduleOf(path: string): Module {
   if (path.startsWith("/mauny/books")) return "books";
   // Reports carry margin and order value: finance roles only (blueprint 14).
   if (path.startsWith("/mauny/reports")) return "reports";
-  if (path.startsWith("/mauny/gst") || path.startsWith("/gst")) return "gst";
+  if (path.startsWith("/mauny/gst") || path.startsWith("/mauny/vault") || path.startsWith("/gst")) return "gst";
   const seg = path.split("/")[1]; return (["work", "workshop", "calculator", "nexder", "mauny", "todo", "logs", "bin", "settings", "alerts"].includes(seg) ? seg : "dashboard") as Module;
 }

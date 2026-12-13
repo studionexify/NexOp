@@ -2,7 +2,7 @@
 import { computed } from "@preact/signals";
 import { persisted, uid, today, nowStamp, addMonths, ymd } from "./store";
 import { rate } from "./rates";
-import { itemsSig, jobsSig, qcSig, machineStats, printersSig } from "./inventory";
+import { itemsSig, jobsSig, qcSig, machineStats, printersSig, registerBin } from "./inventory";
 import type { Order, Stage } from "../mock/types";
 
 /* ---------------------------------------------------------------- types */
@@ -44,6 +44,11 @@ export const invoicesSig = persisted<Invoice[]>("invoices", []);
 export const quotesSig = persisted<Quote[]>("quotes", []);
 export const expensesSig = persisted<Expense[]>("expenses", []);
 export const billsSig = persisted<Bill[]>("bills", []);
+/** CA document vault: any file or link kept for the CA / GST, filed by FY and folder. The file itself lives in Drive (storeMedia). */
+export type CaDoc = { id: string; name: string; folder: string; fy: string; date: string; file?: string; mime?: string; size?: number; link?: string; party?: string; gstin?: string; docNo?: string; amount?: number; mode?: "online" | "in_person" | "other"; note?: string; added: string; by?: string };
+export const CA_FOLDERS = ["Sales receipts", "Purchase invoices", "Expense bills", "Credit & debit notes", "Bank statements", "GST returns", "Other"];
+export const caDocsSig = persisted<CaDoc[]>("caDocs", []);
+registerBin("CA document", caDocsSig);
 export const accountsSig = persisted<Account[]>("accounts", []);
 export const moneySig = persisted<MoneyEntry[]>("money", []);
 export const goalsSig = persisted<Goal[]>("goals", []);

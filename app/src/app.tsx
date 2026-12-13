@@ -66,6 +66,7 @@ const routes: [string, any][] = [
   ["/mauny/accounts", L(mauny, "Accounts")],
   ["/mauny/books", L(mauny, "Books")],
   ["/mauny/gst", L(mauny, "Gst")],
+  ["/mauny/vault", L(mauny, "Vault")],
   ["/mauny/reports", L(mauny, "Reports")],
   ["/todo", L(() => import("./routes/Todo"), "Todo")],
   ["/logs", L(g, "Logs")],

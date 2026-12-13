@@ -197,7 +197,7 @@ function Dock() {
   const { path } = useLocation();
   const urgent = Object.values(attention(vOrders(), spoolsSig.value, packSig.value, batchesSig.value)).flat().filter((a) => a.t === "danger").length;
   const items = isExternal()
-    ? [{ href: "/mauny/gst", label: "GST desk", icon: "money" }, { href: "/settings", label: "Settings", icon: "settings" }]
+    ? [{ href: "/mauny/gst", label: "GST desk", icon: "money" }, { href: "/mauny/vault", label: "CA vault", icon: "box" }, { href: "/settings", label: "Settings", icon: "settings" }]
     : [NAV[0], NAV[2], NAV.find((n) => n.href === "/workshop")!, NAV.find((n) => n.href === "/mauny")!, { href: "/more", label: "More", icon: "grid" }].filter((n) => n.href === "/more" || can(moduleOf(n.href)));
   const moreOn = !items.filter((n) => n.href !== "/more").some((n) => isActive(path, n.href));
   return (
