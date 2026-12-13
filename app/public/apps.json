@@ -4,6 +4,7 @@
   { "id": "nexspiro", "name": "NexSpiro", "desc": "3D-printing slicer. Slicing, nesting and analysis run in Web Workers.", "status": "live", "heavy": true, "entry": "index.html", "storagePrefixes": ["nexspiro."] },
   { "id": "render",   "name": "Render Engine", "desc": "Product renders.", "status": "planned", "heavy": true },
   { "id": "modeller", "name": "Modeller", "desc": "Parametric and CAD model maker: shapes, keychains, vases, STEP and STL export.", "status": "live", "heavy": true, "entry": "index.html", "storagePrefixes": ["modeller.", "motionex."] },
+  { "id": "paragami", "name": "Paragami", "desc": "Parametric wall-art generator: patterns, flows, colours; STL, 3MF and STEP export.", "status": "live", "heavy": true, "entry": "index.html", "storagePrefixes": ["paragami-", "pg-"] },
   { "id": "nexlog",   "name": "Nexlog", "desc": "Catalog maker.", "status": "planned", "heavy": false },
   { "id": "finance",  "name": "Finance", "desc": "Invoices, expenses, P&L and cash flow.", "status": "planned", "heavy": false }
 ]
