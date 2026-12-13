@@ -163,9 +163,9 @@ function Summary({ kpis, list, active, onPick, stages }: { kpis: [string, string
     {/* phone: the stages are the filter (one swipeable row); the key numbers open on demand */}
     <div role="group" aria-label="Filter by stage" class="-mx-3 px-3 flex gap-1.5 overflow-x-auto hide-scroll snap-x [&>*]:shrink-0">
       {stages.map((s) => { const n = list.filter((o) => o.stage === s.key).length, on = active === s.key; return (
-        <button key={s.key} type="button" onClick={() => onPick(on ? "" : s.key)} aria-pressed={on} class={`snap-start h-11 px-3.5 rounded-full inline-flex items-center gap-2 text-[14px] whitespace-nowrap cursor-pointer ${on ? "bg-c4 text-c0 font-semibold" : "bg-c0 text-c3 font-medium"}`}>{s.label}<span class="num font-bold">{n}</span></button>); })}
+        <button key={s.key} type="button" onClick={() => onPick(on ? "" : s.key)} aria-pressed={on} class={`snap-start !min-h-0 h-9 px-3 rounded-full inline-flex items-center gap-1.5 text-[14px] whitespace-nowrap cursor-pointer ${on ? "bg-c4 text-c0 font-semibold" : "bg-c0 text-c3 font-medium"}`}>{s.label}<span class="num font-bold">{n}</span></button>); })}
     </div>
-    <button type="button" aria-expanded={more} onClick={() => setMore(!more)} class="h-11 px-4 rounded-xl bg-c0 border border-line text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer text-left">
+    <button type="button" aria-expanded={more} onClick={() => setMore(!more)} class="h-10 px-3.5 rounded-xl bg-c0 border border-line text-[14px] font-semibold inline-flex items-center gap-2 cursor-pointer text-left">
       <span class={`inline-flex transition-transform ${more ? "rotate-90" : ""}`}><Icon name="right" size={13} /></span>
       <span class="min-w-0 flex-1">{kpis.slice(0, 2).map(([k, v]) => `${k} ${v}`).join(" · ")}</span><span class="t-meta">{more ? "Hide" : "Details"}</span>
     </button>

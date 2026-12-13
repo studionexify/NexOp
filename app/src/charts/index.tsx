@@ -35,7 +35,7 @@ export function Line({ a, b, labels, height = 110 }: { a: number[]; b?: number[]
 export function Ring({ value, label, size = 140 }: { value: number; label: string; size?: number }) {
   const r = 42, c = 2 * Math.PI * r, v = Math.min(value, 100);
   return (
-    <div class="relative" style={{ width: size, height: size }}>
+    <div class="relative" style={{ width: `${size}px`, height: `${size}px` }}>
       <svg viewBox="0 0 100 100" width={size} height={size} class="-rotate-90">
         <circle cx="50" cy="50" r={r} fill="none" class="stroke-c1" stroke-width="8" />
         <circle cx="50" cy="50" r={r} fill="none" class="stroke-c4" stroke-width="8" stroke-linecap="round" stroke-dasharray={`${(v / 100) * c} ${c}`} />

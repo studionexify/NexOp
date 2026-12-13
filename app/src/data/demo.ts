@@ -257,3 +257,27 @@ if (!done8) {
   let n = 0;
   _or8.value = _or8.value.map((o, oi) => oi % 3 === 2 ? o : { ...o, items: o.items.map((it, k) => (k === 0 && !it.img ? { ...it, img: pic(it.name, n), thumb: pic(it.name, n++) } : it)) });
 }
+
+/* Fifth pass (v5): two shops with their own products and a past visit, for Shop Retail. */
+import { putProduct, rtShopsSig, saveVisit, newShop } from "./retail";
+let doneRt = true;
+try { doneRt = !!localStorage.getItem("emerald:demoRt"); localStorage.setItem("emerald:demoRt", "1"); } catch {}
+if (!doneRt && !rtShopsSig.value.length) {
+  const shops = [{ ...newShop(), id: "demo-s1", name: "Craft Corner", area: "Ahmedabad", phone: "98250 00000", margin: 30 }, { ...newShop(), id: "demo-s2", name: "Gift Hub", area: "Surat", margin: 25 }];
+  const P = (shop: string, i: number, name: string, mrp: number) => { putProduct({ id: `demo-rp${shop}${i}`, shop, name, mrp, gst: 18 }); return `demo-rp${shop}${i}`; };
+  const a = [P("demo-s1", 1, "Lithophane lamp", 1499), P("demo-s1", 2, "Ganesha idol, small", 699), P("demo-s1", 3, "Name keychain", 149)];
+  const b = [P("demo-s2", 1, "Desk organiser", 899), P("demo-s2", 2, "Planter, hex", 449)];
+  for (const s of shops) rtShopsSig.value = [...rtShopsSig.value, s];
+  saveVisit(shops[0], a.map((p, i) => ({ p, was: 0, left: 0, dmg: 0, back: 0, add: [6, 10, 25][i] })), d(-30));
+  saveVisit(shops[1], b.map((p, i) => ({ p, was: 0, left: 0, dmg: 0, back: 0, add: [8, 12][i] })), d(-20));
+}
+
+/* Artifact opens straight into the app: no owner setup or sign-in page; a sign-out signs straight back in. */
+import { effect } from "@preact/signals";
+import { createOwner, me, sessionSig, usersSig } from "./auth";
+effect(() => {
+  if (me.value) return;
+  const u = usersSig.value.find((x) => x.active && x.role === "owner");
+  if (u) sessionSig.value = { userId: u.id, at: Date.now() };
+  else createOwner("Studio owner", "owner@demo.local", "demo-owner", "demo-owner");
+});

@@ -1,7 +1,8 @@
 /** Shop Retail: our products kept in shops on sale-or-return. Each month we count what is left; the rest is worked out. */
 import { persisted, today, uid } from "./store";
 
-export type RtProduct = { id: string; name: string; cat?: string; mrp: number; /** price in a given shop (shop id → ₹); absent = mrp */ px?: Record<string, number>; cost?: number; hsn?: string; gst?: number; photo?: string; off?: boolean; note?: string };
+/** `shop`: the shop this design belongs to (stock is per shop). Older designs have none and show in every shop that holds them. */
+export type RtProduct = { id: string; shop?: string; name: string; cat?: string; mrp: number; /** price in a given shop (shop id → ₹); absent = mrp */ px?: Record<string, number>; cost?: number; hsn?: string; gst?: number; photo?: string; off?: boolean; note?: string; /** library: pieces to give this shop at a visit */ qty?: number; /** copied from this shared design when first edited in its shop */ from?: string };
 /** One design at one visit. `mrp` is the shop's price on that day, so past visits keep their numbers. */
 export type RtRow = { p: string; was: number; left: number; dmg: number; back: number; add: number; mrp: number };
 /** st: 0 shop to check · 1 shop said OK · 2 slip signed */
@@ -43,16 +44,37 @@ export function gstinOk(g: string) {
   return GC[(36 - (t % 36)) % 36] === g[14];
 }
 
+/** This shop's designs: its own, plus older shared ones it holds or held. */
+export const shopProducts = (s: RtShop) => {
+  const held = new Set([...Object.keys(s.shelf), ...s.visits.flatMap((v) => v.rows.map((r) => r.p))]);
+  const copied = new Set(rtProductsSig.value.filter((p) => p.shop === s.id && p.from).map((p) => p.from));
+  return rtProductsSig.value.filter((p) => p.shop === s.id || (!p.shop && held.has(p.id) && !copied.has(p.id)));
+};
+/** Edit a design's name, price or photo in one shop only. An older design shared between shops is first copied into
+    this shop (its shelf count moves to the copy), so no other shop and no past visit changes. Returns the id to use. */
+export function editInShop(s: RtShop, id: string, x: { name: string; mrp: number; photo?: string; qty?: number; off?: boolean }): string {
+  const p = rtProduct(id);
+  if (!p) { putProduct({ id, shop: s.id, gst: 18, ...x }); return id; }
+  if (p.shop === s.id) { putProduct({ ...p, ...x }); return id; }
+  const n: RtProduct = { ...p, ...x, id: uid(), shop: s.id, from: p.id, px: undefined };
+  putProduct(n);
+  const cur = rtShopsSig.value.find((y) => y.id === s.id) ?? s;
+  if (id in cur.shelf) { const { [id]: q, ...rest } = cur.shelf; putShop({ ...cur, shelf: { ...rest, [n.id]: q } }); }
+  return n.id;
+}
+
 export const putShop = (s: RtShop) => (rtShopsSig.value = rtShopsSig.value.some((x) => x.id === s.id) ? rtShopsSig.value.map((x) => (x.id === s.id ? s : x)) : [s, ...rtShopsSig.value]);
 export const putProduct = (p: RtProduct) => (rtProductsSig.value = rtProductsSig.value.some((x) => x.id === p.id) ? rtProductsSig.value.map((x) => (x.id === p.id ? p : x)) : [p, ...rtProductsSig.value]);
 export const newShop = (): RtShop => ({ id: uid(), name: "", area: "", margin: 30, reg: "Regular", stc: OUR_STATE, since: today(), shelf: {}, visits: [], pays: [] });
 
-/** Save a visit: the shelf becomes left + added. A new shop just gets its first pieces (was = 0). */
-export function saveVisit(s: RtShop, rows: Omit<RtRow, "mrp">[], d = today()): RtShop {
-  const priced = rows.filter((r) => r.was || r.add).map((r) => ({ ...r, mrp: priceIn(s, r.p) }));
+/** Save a visit: the shelf becomes left + added. A new shop just gets its first pieces (was = 0).
+ * `id` = correct the latest visit in place (its date and note stay; the shop has to check it again). */
+export function saveVisit(s: RtShop, rows: (Omit<RtRow, "mrp"> & { mrp?: number })[], d = today(), id?: string): RtShop {
+  const priced = rows.filter((r) => r.was || r.add).map((r) => ({ ...r, mrp: r.mrp ?? priceIn(s, r.p) }));
   const shelf: Record<string, number> = {};
   for (const r of priced) { const q = r.left + r.add; if (q > 0) shelf[r.p] = q; }
-  const n = { ...s, shelf, visits: [{ id: uid(), d, st: 0 as const, rows: priced }, ...s.visits] };
+  const visits = id ? s.visits.map((x) => (x.id === id ? { ...x, rows: priced, st: 0 as const, signedBy: undefined } : x)) : [{ id: uid(), d, st: 0 as const, rows: priced }, ...s.visits];
+  const n = { ...s, shelf, visits };
   putShop(n); return n;
 }
 

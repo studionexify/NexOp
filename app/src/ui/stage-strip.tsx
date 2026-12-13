@@ -25,7 +25,7 @@ export function StageStrip({ orders, showValue, active }: { orders: Order[]; sho
   if (phone) return (
     <nav aria-label="Orders by stage" class="-mx-3 px-3 flex gap-1.5 overflow-x-auto hide-scroll snap-x [&>*]:shrink-0">
       {stages.map((s) => { const n = orders.filter((o) => o.stage === s.key).length, on = active === s.key; return (
-        <a key={s.key} href={STAGE_HREF[s.key]} aria-label={`${s.label}: ${n} order${n === 1 ? "" : "s"}`} class={`snap-start h-11 px-3.5 rounded-full inline-flex items-center gap-2 text-[14px] whitespace-nowrap ${on ? "bg-c4 text-c0 font-semibold" : "bg-c0 text-c3 font-medium"}`}>{s.label}<span class="num font-bold">{n}</span></a>); })}
+        <a key={s.key} href={STAGE_HREF[s.key]} aria-label={`${s.label}: ${n} order${n === 1 ? "" : "s"}`} class={`snap-start !min-h-0 h-9 px-3 rounded-full inline-flex items-center gap-1.5 text-[14px] whitespace-nowrap ${on ? "bg-c4 text-c0 font-semibold" : "bg-c0 text-c3 font-medium"}`}>{s.label}<span class="num font-bold">{n}</span></a>); })}
     </nav>
   );
   return (

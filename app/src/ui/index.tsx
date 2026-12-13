@@ -218,20 +218,21 @@ export function Table<T>({ cols: all, rows, rowKey, onRow, act, expand }: { cols
         {rows.map((r) => (
           <li key={rowKey(r)}>
             <div role={onRow ? "button" : undefined} tabIndex={onRow ? 0 : undefined} onClick={onRow && (() => onRow(r))} onKeyDown={onRow && ((e) => e.key === "Enter" && e.target === e.currentTarget && onRow(r))}
-              class={`block -mx-1 px-1 py-3 rounded-lg text-[14px] ${onRow ? "cursor-pointer active:bg-c1" : ""}`}>
+              class={`block -mx-1 px-1 py-2.5 rounded-lg text-[14px] ${onRow ? "cursor-pointer active:bg-c1" : ""}`}>
               <div class="flex items-start gap-2 min-h-6">
                 <div class="flex-1 min-w-0 text-[15px] font-semibold leading-snug break-words">{head.render(r)}</div>
                 {status.map((c) => <div key={c.key} class="shrink-0 rounded-full bg-c1 px-2 py-0.5">{c.render(r)}</div>)}
                 {onRow && !act && <span class="shrink-0 text-c2 mt-0.5"><Icon name="right" size={14} /></span>}
               </div>
               {body.length > 0 && (
-                <dl class="mt-2 flex flex-col">
+                /* one wrapped line of "label value" pairs, like a chat list's second line, not a row per field */
+                <dl class="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
                   {body.map((c) => c.label ? (
-                    <div key={c.key} class="flex items-baseline justify-between gap-3 py-1 min-w-0">
+                    <div key={c.key} class="flex items-baseline gap-1 min-w-0">
                       <dt class="text-c2 text-[13px] shrink-0">{c.label}</dt>
-                      <dd class={`min-w-0 text-right break-words ${c.align === "right" ? "num" : ""}`}>{c.render(r)}</dd>
+                      <dd class={`min-w-0 break-words ${c.align === "right" ? "num" : ""}`}>{c.render(r)}</dd>
                     </div>
-                  ) : <dd key={c.key} class="py-1 break-words">{c.render(r)}</dd>)}
+                  ) : <dd key={c.key} class="basis-full break-words">{c.render(r)}</dd>)}
                 </dl>
               )}
               {foot.length > 0 && <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 t-meta">{foot.map((c) => <span key={c.key}>{c.label && `${c.label} `}{c.render(r)}</span>)}</div>}
@@ -422,7 +423,17 @@ export function ActionDock({ children }: { children: ComponentChildren }) {
 }
 
 /** Section divider: label, count, a rule that runs to the edge, optional action. */
-export function Section({ title, note, action, children }: { title: string; note?: string; action?: ComponentChildren; children: ComponentChildren }) {
+export function Section({ title, note, action, fold, children }: { title: string; note?: string; action?: ComponentChildren; /** Phone: start folded to one row with this summary; tap opens. */ fold?: string; children: ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  if (fold !== undefined && isPhone.value) return (
+    <section class="min-w-0 rounded-[var(--radius-card)] bg-c0 border border-line">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} class="w-full min-h-[56px] px-4 py-2 flex items-center gap-3 text-left cursor-pointer">
+        <span class="min-w-0 flex-1"><span class="block text-[16px] font-semibold text-c4">{title}</span><span class="block t-meta num">{fold}</span></span>
+        <span class={`text-c2 inline-flex transition-transform ${open ? "rotate-90" : ""}`}><Icon name="right" size={14} /></span>
+      </button>
+      <Collapse open={open}><div class="px-3 pb-3 flex flex-col gap-2">{action && <div class="flex justify-end px-1">{action}</div>}{children}</div></Collapse>
+    </section>
+  );
   return (
     <section class="flex flex-col gap-2 min-w-0">
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-1">
