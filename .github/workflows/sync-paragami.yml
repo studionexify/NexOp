@@ -1,0 +1,35 @@
+# Keeps Paragami (app/modules/paragami) in step with studionexify/Para_gami `main`.
+# A push to Main makes Cloudflare rebuild NexOp, and installed apps update themselves.
+# Scheduled runs use this file from the default branch, so it lives there as well as on Main.
+name: Sync Paragami
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: sync-paragami
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: Main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Copy Paragami from Para_gami main
+        id: sync
+        working-directory: app
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: echo "msg=$(node scripts/sync-paragami.mjs)" >> "$GITHUB_OUTPUT"
+      - name: Commit and push to Main
+        run: |
+          git add -A app/modules/paragami
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Paragami: sync from Para_gami main (${{ steps.sync.outputs.msg }})"
+          git push origin HEAD:Main

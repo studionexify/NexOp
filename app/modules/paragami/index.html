@@ -1767,9 +1767,9 @@ util: { norm, noise: (x, y, s) => vnoise(x, y, s), fbm, mulberry32, crPoly, voro
 })();
 /*PG:end-engine*/</script>
 <script>for(const e of document.querySelectorAll(".stack td")){let l=0,t=e;for(;t=t.previousElementSibling;)l+=t.colSpan;e.dataset.l=e.closest("table").rows[0].cells[l]?.textContent||""}</script>
-<script src="vendor/earcut.min.js"></script>
-<script src="vendor/three.min.js"></script>
-<script src="vendor/OrbitControls.js"></script>
+<script src="vendor/earcut@2.2.4/dist/earcut.min.js"></script>
+<script src="vendor/three@0.147.0/build/three.min.js"></script>
+<script src="vendor/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
 <script>(()=>{{let Te=function(e,l={},t=!1){const r=Object.assign({},Xe,Ce[e]||{},l),i=(a,s,p)=>`let ${a.padEnd(14)} = ${typeof r[a]=="string"?JSON.stringify(r[a]):r[a]}; // [${s}] ${p}
 `;return`/* [Part] */
 let partType       = ${JSON.stringify(e)}; // [${(t?["Design's own"]:[]).concat(Object.keys(Ce)).join(",")}] Starting part
