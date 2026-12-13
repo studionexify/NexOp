@@ -340,6 +340,9 @@ function Row({ l, meta, err, set, children }: { l: Line; meta: string; err?: str
 }
 
 /** Image box: tap to choose (or take a photo), drop a file on it, or paste (Ctrl/⌘+V, or the Paste button on phones). */
+/** Phones and tablets (touch screens) get camera-first photo picking. */
+const touch = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+
 function PhotoSlot({ src, name, on }: { src?: string; name: string; on: (data: string) => void }) {
   const [over, setOver] = useState(false), [note, setNote] = useState("");
   const take = async (f?: File | null) => { if (f?.type.startsWith("image/")) { setNote(""); on(await shrinkImage(f, 256, 0.8)); } };
@@ -349,15 +352,19 @@ function PhotoSlot({ src, name, on }: { src?: string; name: string; on: (data: s
       setNote("No picture copied");
     } catch { setNote("Paste not allowed here"); }
   };
+  const pick = (e: Event) => { const i = e.currentTarget as HTMLInputElement; take(i.files?.[0]); i.value = ""; };
   return <div class="flex flex-col items-center gap-0.5 shrink-0 w-16">
-    <label tabIndex={0} title="Tap to choose, drop or paste a photo" aria-label={`Photo of ${name || "new product"}`}
+    <label tabIndex={0} title={touch ? "Tap to take a photo" : "Tap to choose, drop or paste a photo"} aria-label={`Photo of ${name || "new product"}`}
       class={`w-16 h-16 rounded-xl overflow-hidden grid place-items-center cursor-pointer border-2 ${over ? "border-acc" : src ? "border-transparent" : "border-dashed border-line"} bg-c1 focus:border-c4 outline-none`}
       onPaste={(e) => { const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith("image/")); if (f) { e.preventDefault(); take(f); } }}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer?.files?.[0]); }}>
-      {src ? <img src={src} alt="" class="w-full h-full object-cover" /> : <span class="text-[11px] text-c3 text-center leading-tight px-1">+ Photo</span>}
-      <input type="file" accept="image/*" class="hidden" onChange={(e) => take(e.currentTarget.files?.[0])} />
+      {src ? <img src={src} alt="" class="w-full h-full object-cover" /> : <span class="text-[11px] text-c3 text-center leading-tight px-1">{touch ? "📷 Photo" : "+ Photo"}</span>}
+      {/* phone/tablet: the tile opens the back camera; "Gallery" below picks a saved picture */}
+      <input type="file" accept="image/*" capture={touch ? "environment" : undefined} class="hidden" onChange={pick} />
     </label>
-    <button type="button" class="!min-h-0 h-6 text-[12px] text-c3 underline cursor-pointer" onClick={fromClip}>Paste</button>
+    {touch
+      ? <label class="h-6 grid place-items-center text-[12px] text-c3 underline cursor-pointer">Gallery<input type="file" accept="image/*" class="hidden" onChange={pick} /></label>
+      : <button type="button" class="!min-h-0 h-6 text-[12px] text-c3 underline cursor-pointer" onClick={fromClip}>Paste</button>}
     {note && <span class="text-[10px] text-red text-center leading-tight">{note}</span>}
   </div>;
 }
