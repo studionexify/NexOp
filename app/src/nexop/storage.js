@@ -110,6 +110,25 @@ async function unzip(blob) {
   return out;
 }
 
+
+/** Modeller keeps its saved designs in its own IndexedDB store (same origin as the shell): dumped to / loaded from a backup as JSON. */
+const MDB = 'motionex-modeller', MSTORE = 'kv';
+const mopen = () => new Promise((ok, no) => { const r = indexedDB.open(MDB, 1); r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains(MSTORE)) r.result.createObjectStore(MSTORE); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+async function modellerDump() {
+  try {
+    if (indexedDB.databases && !(await indexedDB.databases()).some((d) => d.name === MDB)) return null; // never opened Modeller: nothing to save (and opening would create an empty store)
+    const d = await mopen(), s = d.transaction(MSTORE, 'readonly').objectStore(MSTORE);
+    const keys = await new Promise((ok, no) => { const r = s.getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const vals = await new Promise((ok, no) => { const r = s.getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    d.close(); return keys.length ? keys.map((k, i) => [k, vals[i]]) : null;
+  } catch { return null; }
+}
+async function modellerLoad(rows) {
+  const d = await mopen();
+  await new Promise((ok, no) => { const t = d.transaction(MSTORE, 'readwrite'), s = t.objectStore(MSTORE); for (const [k, v] of rows) s.put(v, k); t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error); });
+  d.close();
+}
+
 /** prefixes: localStorage key prefixes the apps use (from apps.json) */
 export const backup = {
   async export(prefixes = []) {
@@ -122,6 +141,7 @@ export const backup = {
     }
     const ls = {};
     for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (prefixes.some((p) => k.startsWith(p))) ls[k] = localStorage.getItem(k); }
+    const md = await modellerDump(); if (md) files.push({ name: 'modeller-library.json', data: enc.encode(JSON.stringify(md)) });
     files.unshift({ name: 'manifest.json', data: enc.encode(JSON.stringify({ format: 'nexop-backup', version: 1, created: new Date().toISOString() })) },
       { name: 'library.json', data: enc.encode(JSON.stringify(meta)) }, { name: 'localstorage.json', data: enc.encode(JSON.stringify(ls)) });
     return zip(files);
@@ -136,6 +156,7 @@ export const backup = {
     }
     const ls = JSON.parse(dec.decode(f['localstorage.json']));
     for (const k in ls) localStorage.setItem(k, ls[k]);
+    if (f['modeller-library.json']) await modellerLoad(JSON.parse(dec.decode(f['modeller-library.json'])));
     return { records: meta.length, settings: Object.keys(ls).length };
   },
 };
