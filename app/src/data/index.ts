@@ -170,6 +170,9 @@ export function lineProgress(o: Order, i: Order["items"][number], batches = batc
 }
 /** Print runs: start a run of N units on a printer with a spool, then log good / failed when it comes off. */
 export function startRun(o: Order, item: string, units: number, printer: string, spools: { id: string; label: string }[], part?: string) {
+  // the spools go on the printer (status and place only, never a weight); grams come from their weigh when taken off
+  const ids = spools.map((x) => x.id), at = new Date().toISOString();
+  spoolsSig.value = spoolsSig.value.map((s) => (ids.includes(s.id) ? { ...s, status: "loaded", printer, loadedAt: s.status === "loaded" && s.loadedAt && s.printer === printer ? s.loadedAt : at } : s));
   batchesSig.value = [...batchesSig.value, { id: crypto.randomUUID(), orderNo: o.no, customer: o.customer, name: item, units, done: 0, printer, spool: spools.map((x) => x.label).join(" + ") || undefined, spoolIds: spools.map((x) => x.id), running: true, ...(part ? { part } : {}), at: new Date().toISOString(), by: me.value?.name, stage: "production" }];
   log("Started print", `${o.no} · ${units}× ${item}${part ? ` (${part})` : ""} on ${printer}`);
 }
@@ -235,7 +238,7 @@ export function finishRun(o: Order, id: string, good: number, bad: number, grams
   const cons: string[] = [];
   for (const [id, g] of Object.entries(grams)) { const sp = spoolsSig.value.find((x) => x.id === id); if (g > 0) cons.push(consume({ kind: "filament", item: sp ? spoolLabel(sp) : id, qty: g, orderNo: o.no, batch: b.name, printer: b.printer, spoolId: sp?.id }).id); }
   const lg = logMachineTime(o, b, hours, good, bad, Object.values(grams).reduce((a, x) => a + x, 0)); cons.push(...lg.cons);
-  batchesSig.value = batchesSig.value.map((x) => (x.id === id ? { ...x, running: false, done: good, failed: bad, grams, cons, hours: hours || undefined, jobIds: lg.jobIds.length ? lg.jobIds : undefined, reason: bad > 0 ? reason || undefined : undefined, by: me.value?.name ?? x.by } : x));
+  batchesSig.value = batchesSig.value.map((x) => (x.id === id ? { ...x, running: false, endAt: new Date().toISOString(), done: good, failed: bad, grams: Object.keys(grams).length ? grams : x.grams, weighLater: !Object.keys(grams).length && (x.spoolIds ?? []).some((s) => !(x.grams && s in x.grams)) || undefined, cons: [...(Object.keys(grams).length ? [] : x.cons ?? []), ...cons], hours: hours || undefined, jobIds: lg.jobIds.length ? lg.jobIds : undefined, reason: bad > 0 ? reason || undefined : undefined, by: me.value?.name ?? x.by } : x));
   log("Print done", `${o.no} · ${b.name}: ${good} good, ${bad} failed on ${b.printer}${bad && reason ? ` (${reason})` : ""}`);
   if (was && line) return applyPartDelta(o, b.name, was, partPieces(line, batchesSig.value, o.no));
   return addToLine(o, b.name, good, bad);
@@ -245,12 +248,13 @@ export function undoRun(o: Order, id: string): Order {
   const b = batchesSig.value.find((x) => x.id === id); if (!b || b.running) return o;
   const line = o.items.find((x) => x.name === b.name), was = b.part && line?.parts?.length ? partPieces(line, batchesSig.value, o.no) : null;
   // New runs: removing their usage rows puts the grams back. Older runs deducted directly, so add those back by hand.
-  const rows = consSig.value.filter((c) => b.cons?.includes(c.id));
+  // Weighed filament (rows tied to a spool) really left the spool: it stays on the run and the spool. Only other rows go back.
+  const rows = consSig.value.filter((c) => b.cons?.includes(c.id) && !(c.kind === "filament" && c.spoolId)), kept = (b.cons ?? []).filter((c) => !rows.some((r) => r.id === c));
   for (const c of rows) if (!c.spoolId) asHuman("undo-print", () => spoolsSig.value = spoolsSig.value.map((s) => (isSpoolItem(c.item, s.spoolNo) || s.spoolNo === c.item ? { ...s, grams: s.grams + c.qty } : s)));
-  if (b.cons?.length) consSig.value = consSig.value.filter((c) => !b.cons!.includes(c.id));
+  if (rows.length) consSig.value = consSig.value.filter((c) => !rows.some((r) => r.id === c.id));
   if (b.jobIds?.length) jobsSig.value = jobsSig.value.filter((j) => !b.jobIds!.includes(j.id));
   if (b.hours && b.printer) for (const n of b.printer.split(" + ").map((x) => x.trim())) printersSig.value = printersSig.value.map((p) => (p.name === n ? { ...p, hours: Math.max(0, Math.round((p.hours - b.hours!) * 10) / 10) } : p));
-  batchesSig.value = batchesSig.value.map((x) => (x.id === id ? { ...x, running: true, done: 0, failed: undefined, grams: undefined, cons: undefined, hours: undefined, jobIds: undefined, reason: undefined } : x));
+  batchesSig.value = batchesSig.value.map((x) => (x.id === id ? { ...x, running: true, endAt: undefined, done: 0, failed: undefined, cons: kept.length ? kept : undefined, hours: undefined, jobIds: undefined, reason: undefined } : x));
   log("Undid print", `${o.no} · ${b.name}: ${b.done} good, ${b.failed ?? 0} failed`);
   if (was && line) return applyPartDelta(o, b.name, was, partPieces(line, batchesSig.value, o.no));
   return addToLine(o, b.name, -b.done, -(b.failed ?? 0));
