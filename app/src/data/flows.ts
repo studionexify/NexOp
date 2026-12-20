@@ -1,4 +1,4 @@
-/** Order types suggest a path. Forward moves pass each stage gate (see gateReason); backward moves need a reason. */
+/** Order types suggest a path. Any stage can be reached from any stage; every move is logged in stage history. */
 import type { Batch, BatchStage, Order, OrderType, Stage } from "../mock/types";
 
 export const STAGE_ORDER: Stage[] = ["quotation", "production", "qc", "packing", "invoice", "shipping", "archived"];
@@ -52,22 +52,5 @@ export function checks(o: Order, _b: Batch[]): Check[] {
 
 /** Why an order may not leave its current stage going forward (Emerald 1 canAdvance), or null when it may.
  *  Invoicing is ungated on purpose: the invoice is required, but only to archive. */
-export function gateReason(o: Order, batches: Batch[] = []): string | null {
-  const mine = batches.filter((b) => b.orderNo === o.no);
-  switch (o.stage) {
-    case "quotation": return o.approved ? null : o.type === "inhouse" ? "Approve the job card first — approval is where the production details get filled in." : "Approve the quotation first — approval is where the production details get filled in.";
-    case "po": return null; // PO is optional — never blocks production
-    case "production": return o.jobsDone || allPrinted(o, batches) || (mine.length > 0 && mine.every((b) => b.done >= b.units)) ? null : "Jobs are still on the floor — mark every print off before QC.";
-    case "qc": return o.qcLogged ? null : "Log at least one QC entry before packing.";
-    case "packing": return o.packed || o.skipPacking ? null : "Log the packing materials used before moving to invoicing.";
-    case "invoice": return null;
-    case "shipping": {
-      const handed = o.delivery && o.delivery.method !== "courier";
-      if (!o.tracking && !handed) return "Log the courier handover — tracking number and cost — before archiving.";
-      if (mine.length && mine.some((b) => b.stage !== "done")) return "Part of this order hasn't gone yet. Dispatch the rest before archiving.";
-      if (o.type !== "inhouse" && !o.invoiced) return "Raise the invoice before archiving — the rollup is finalised here.";
-      return null;
-    }
-    case "archived": return "Order is archived.";
-  }
-}
+/** No stage gates: an order may move to any stage at any time (owner decision). Kept so callers stay simple. */
+export function gateReason(_o: Order, _b: Batch[] = []): string | null { return null; }

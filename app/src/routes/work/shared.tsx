@@ -10,8 +10,8 @@ import { LinkedTasks } from "../Todo";
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { WORK_TABS } from "../../nav";
-import { ask, askText, Pick, Button, DetailHead, Fold, Icon, Page, Status } from "../../ui";
-import { startRun, finishRun, runHours, undoRun, gramsPerPiece, runSpools, spoolLabel, printersSig, lineProgress, orderProgress, storeMedia, shrinkImage, can, BATCH_LABEL, BATCH_STAGES, batchAction, batchesSig, batchTo, checks, consume, duplicateOrder, inr, moveTo, gateReason, me, itemsSig, nextOf, orderConsumption, orderTotal, packSig, patchOrder, prevOf, shortDate, spoolsSig, STAGE_LABEL, STAGE_ORDER, SUGGESTED, TYPE_LABEL, historySig, designSig, photosSig, nowS, uid, type Stage, UNIT, type Batch, type ConKind, type Order, type OrderType } from "../../data";
+import { ask, Pick, Button, DetailHead, Fold, Icon, Page, Status } from "../../ui";
+import { startRun, finishRun, runHours, undoRun, gramsPerPiece, runSpools, spoolLabel, printersSig, lineProgress, orderProgress, storeMedia, shrinkImage, can, BATCH_LABEL, BATCH_STAGES, batchAction, batchesSig, batchTo, checks, consume, duplicateOrder, inr, moveTo, gateReason, itemsSig, nextOf, orderConsumption, orderTotal, packSig, patchOrder, prevOf, shortDate, spoolsSig, STAGE_LABEL, STAGE_ORDER, SUGGESTED, TYPE_LABEL, historySig, designSig, photosSig, nowS, uid, type Stage, UNIT, type Batch, type ConKind, type Order, type OrderType } from "../../data";
 import { Thumb } from "../../ui/media";
 import { StageStrip } from "../../ui/stage-strip";
 import { PartsButton } from "./Parts";
@@ -74,17 +74,7 @@ export function OrderDetail({ order, onClose, onOpen, onStage }: { order: Order;
   const gate = gateReason(order, batchesSig.value);
   const go = async (to: Stage) => {
     if (to === order.stage) return;
-    const back = STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf(order.stage);
-    let reason = "";
-    if (back) { reason = (await askText(`Reason for sending ${order.no} back to ${STAGE_LABEL[to]}?`)) ?? ""; if (!reason.trim()) return; }
-    const passing = STAGE_ORDER.slice(STAGE_ORDER.indexOf(order.stage), STAGE_ORDER.indexOf(to)).filter((s) => s === order.stage || SUGGESTED[order.type].includes(s));
-    const block = back ? null : passing.map((s) => gateReason({ ...order, stage: s }, batchesSig.value)).find(Boolean) ?? null;
-    if (block) {
-      if (!can("work") || !["owner", "partner", "manager"].includes(me.value?.role ?? "")) { setMsg(block); return; }
-      reason = (await askText(`${block}\n\nOverride and move anyway? Give a reason:`, { ok: "Override" })) ?? ""; if (!reason.trim()) { setMsg(block); return; }
-      reason = `override: ${reason}`;
-    }
-    onOpen(moveTo(order, to, reason));
+    onOpen(moveTo(order, to));
   };
   const hist = historySig.value.filter((h) => h.orderNo === order.no);
   const photos = photosSig.value.filter((p) => p.ref === order.no);
@@ -121,7 +111,7 @@ export function OrderDetail({ order, onClose, onOpen, onStage }: { order: Order;
       {seg === "client" && order.stage === "production" && (() => { const t = orderProgress(order);
         return <div class="rounded-xl border border-line bg-c1/50 p-3 mb-2 grid gap-2" role="group" aria-label="Next step">
           <div class="text-[13px]"><b>Print</b><span class="block t-meta">{t.printed}/{t.qty} printed · {t.pending} left{t.failed ? ` · ${t.failed} wasted` : ""}</span></div>
-          <div class="flex flex-wrap gap-2"><Button onClick={() => setFl(true)}>{t.printed || t.failed ? "Open floor sheet" : "Start printing"}</Button>{t.pending === 0 && next && <Button variant="outline" onClick={() => go(next)}>Move to {STAGE_LABEL[next]} →</Button>}</div>
+          <div class="flex flex-wrap gap-2"><Button onClick={() => setFl(true)}>{t.printed || t.failed ? "Open floor sheet" : "Start printing"}</Button>{next && <Button variant={t.pending === 0 ? "primary" : "outline"} onClick={() => go(next)}>Move to {STAGE_LABEL[next]} →</Button>}</div>
         </div>; })()}
       {seg === "client" && ["qc", "packing", "invoice", "shipping"].includes(order.stage) && (() => {
         const handed = !!order.delivery && order.delivery.method !== "courier";
@@ -132,7 +122,7 @@ export function OrderDetail({ order, onClose, onOpen, onStage }: { order: Order;
           <div class="flex flex-wrap gap-2">{!S.ok && <Button onClick={() => setRec(S.f)}>{S.l}</Button>}
             {order.stage === "packing" && !S.ok && <Button variant="outline" onClick={() => onOpen(patchOrder(order, { skipPacking: true }))}>Skip packing</Button>}
             {order.stage === "shipping" && !order.paid && <Button variant="outline" onClick={() => setRec("paid")}>Record payment</Button>}
-            {(S.ok || order.stage === "invoice") && next && <Button variant={S.ok ? "primary" : "outline"} onClick={() => go(next)}>Move to {STAGE_LABEL[next]} →</Button>}</div>
+            {next && <Button variant={S.ok ? "primary" : "outline"} onClick={() => go(next)}>Move to {STAGE_LABEL[next]} →</Button>}</div>
         </div>; })()}
       {gate && order.stage !== "archived" && !(seg === "client" && ["quotation", "production", "qc", "packing", "invoice", "shipping"].includes(order.stage)) && <p class="text-[11px] mb-2 text-c3" role="note">⚠ {gate}</p>}
       {msg && <p class="text-sm mb-2 font-medium" role="status">{msg}</p>}
@@ -296,15 +286,12 @@ export function PrintRuns({ order, item, onOpen }: { order: Order; item: Order["
   const p = lineProgress(order, item);
   const printers = printersSig.value.filter((x) => x.active !== false && x.status !== "down");
   const [qty, setQty] = useState(0), [part, setPart] = useState(""), [pr, setPr] = useState(""), [sps, setSps] = useState<string[]>([""]), [rk, setRk] = useState(0);
-  const [fin, setFin] = useState<Record<string, [number, number]>>({}), [gm, setGm] = useState<Record<string, Record<string, number>>>({}), [why, setWhy] = useState<Record<string, string>>({}), [hrs, setHrs] = useState<Record<string, number>>({});
+  const [fin, setFin] = useState<Record<string, [number, number]>>({}), [why, setWhy] = useState<Record<string, string>>({}), [hrs, setHrs] = useState<Record<string, number>>({});
   const c = "h-8 px-2 rounded-lg border border-line bg-c0 text-xs min-w-0";
   const room = Math.max(0, p.pending - p.printing);
   const gpp = gramsPerPiece(item.name);
   const byId = (id: string) => spoolsSig.value.find((x) => x.id === id);
   const picked = sps.map(byId).filter(Boolean) as NonNullable<ReturnType<typeof byId>>[];
-  /** Suggested grams per spool for a run: learnt grams-per-piece × pieces, split evenly across its spools. */
-  const guess = (r: Batch, id: string) => gm[r.id]?.[id] ?? (gpp ? Math.round((gpp * r.units) / Math.max(1, runSpools(r).length)) : 0);
-  const gramsFor = (r: Batch) => Object.fromEntries(runSpools(r).map((x) => [x.id, guess(r, x.id)]));
   const start = (e: Event) => { e.preventDefault(); const n = qty || room || (part.trim() ? 1 : 0); if (!n) return; startRun(order, item.name, n, pr || printers[0]?.name || "Printer", picked.map((x) => ({ id: x.id, label: spoolLabel(x) })), part.trim() || undefined); setQty(0); setPart(""); setSps([""]); setRk(rk + 1); onOpen({ ...order }); };
   const live = runs.filter((r) => r.running), past = runs.filter((r) => !r.running);
   return <div class="flex flex-col gap-2">
@@ -328,7 +315,7 @@ export function PrintRuns({ order, item, onOpen }: { order: Order; item: Order["
           : <p class="t-meta">Needs about {need} g · {have} g on the picked spool{picked.length > 1 ? "s" : ""}</p>; })()}
       <button class="h-8 rounded-lg bg-c4 text-c0 text-xs font-medium cursor-pointer">Start print</button>
     </form>
-    {live.map((r) => { const f = fin[r.id] ?? [r.units, 0]; const rs = runSpools(r); return <form key={r.id} class="rounded-lg border border-line p-2 flex flex-col gap-1.5" onSubmit={(e) => { e.preventDefault(); onOpen(finishRun(order, r.id, f[0], f[1], gramsFor(r), why[r.id], hrs[r.id] ?? runHours(r))); }}>
+    {live.map((r) => { const f = fin[r.id] ?? [r.units, 0]; const rs = runSpools(r); return <form key={r.id} class="rounded-lg border border-line p-2 flex flex-col gap-1.5" onSubmit={(e) => { e.preventDefault(); onOpen(finishRun(order, r.id, f[0], f[1], {}, why[r.id], hrs[r.id] ?? runHours(r))); }}>
       <div class="flex items-center gap-2"><Status tone="active">printing</Status><span class="flex-1 min-w-0 truncate"><b class="num">{r.units}×</b> {r.printer}{r.part ? ` · ${r.part}` : ""}{r.spool ? ` · ${r.spool}` : ""}{r.by ? <span class="t-meta"> · {r.by}</span> : null}</span></div>
       <div class="flex flex-wrap items-center gap-1.5">
         <label class="t-meta">Good</label><input class={`${c} w-14`} type="number" min={0} value={f[0]} onInput={(e) => setFin({ ...fin, [r.id]: [Number((e.target as HTMLInputElement).value) || 0, f[1]] })} />
@@ -339,14 +326,7 @@ export function PrintRuns({ order, item, onOpen }: { order: Order; item: Order["
       {f[1] > 0 && <label class="flex items-center gap-1.5"><span class="t-meta">Why failed?</span>
         <select class={`${c} flex-1`} value={why[r.id] ?? ""} onChange={(e) => setWhy({ ...why, [r.id]: (e.target as HTMLSelectElement).value })} aria-label="Failure reason">
           <option value="">Pick a reason (optional)</option>{FAIL_REASONS.map((x) => <option key={x}>{x}</option>)}</select></label>}
-      {rs.length > 0 && <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span class="t-meta w-full">Filament used (comes off the spool){gpp ? ` · filled from ${Math.round(gpp * 10) / 10} g per piece, adjust if needed` : ""}</span>
-        {rs.map((x) => { const left = byId(x.id)?.grams; return <label key={x.id} class="flex items-center gap-1.5">
-          <span class="text-[11px] truncate max-w-[160px]">{x.label}</span>
-          <input class={`${c} w-20`} type="number" min={0} placeholder="g" value={guess(r, x.id) || ""} onInput={(e) => setGm({ ...gm, [r.id]: { ...gramsFor(r), ...gm[r.id], [x.id]: Number((e.target as HTMLInputElement).value) || 0 } })} aria-label={`Grams used from ${x.label}`} />
-          <span class="t-meta">g{left !== undefined ? ` · ${left} g left` : ""}</span>
-        </label>; })}
-      </div>}
+      {rs.length > 0 && <p class="t-meta">Spools stay loaded. Grams are logged when a spool comes off: Floor → Loaded spools.</p>}
     </form>; })}
     {past.length > 0 && <details><summary class="cursor-pointer t-meta py-1">{past.length} run{past.length === 1 ? "" : "s"} done</summary>
       <ul class="flex flex-col divide-y divide-line">{past.map((r) => { const g = Object.values(r.grams ?? {}).reduce((a, x) => a + x, 0); return <li key={r.id} class="flex items-center gap-2 py-1.5">
@@ -354,7 +334,7 @@ export function PrintRuns({ order, item, onOpen }: { order: Order; item: Order["
           <span class="block t-meta truncate">{[r.by, g ? `${g} g` : "", r.reason ? `failed: ${r.reason}` : ""].filter(Boolean).join(" · ") || "—"}</span></span>
         <span class="whitespace-nowrap"><span class="text-grn">{r.done} good</span> · <span class="text-red">{r.failed ?? 0} failed</span></span>
         {(r.failed ?? 0) > 0 && <button type="button" class="h-7 px-2 rounded-md bg-c1 text-[11px] font-semibold cursor-pointer !min-h-0" onClick={() => { startRun(order, item.name, r.failed!, r.printer || printers[0]?.name || "Printer", runSpools(r)); onOpen({ ...order }); }} title="Start a new run for just the failed pieces, same printer and spools">Reprint {r.failed}</button>}
-        <button type="button" class="underline t-meta cursor-pointer !min-h-0" onClick={async () => { if (await ask(`Undo this run? ${r.done} good / ${r.failed ?? 0} failed come off the line${g ? ` and ${g} g go back on the spool` : ""}. It goes back on the plate so you can log it again.`, { ok: "Undo run", danger: true })) onOpen(undoRun(order, r.id)); }}>Undo</button>
+        <button type="button" class="underline t-meta cursor-pointer !min-h-0" onClick={async () => { if (await ask(`Undo this run? ${r.done} good / ${r.failed ?? 0} failed come off the line (weighed grams stay). It goes back on the plate so you can log it again.`, { ok: "Undo run", danger: true })) onOpen(undoRun(order, r.id)); }}>Undo</button>
       </li>; })}</ul>
     </details>}
   </div>;
