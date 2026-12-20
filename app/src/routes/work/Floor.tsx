@@ -9,7 +9,7 @@ import { StockPanel } from "./StockPanel";
 import { PartsButton } from "./Parts";
 import { pieceGrams, loggedPc } from "../../data/stockPlan";
 import { onParts } from "../../data";
-import { cancelRun, colourHex, sameFamily, runTotals, colourStore, finishPlates, floorColumns, floorLine, gramsFor, lineColours, logPlates, pendingOn, pendingWeigh, returnGrams, saveFloorLines, startPlates } from "../../data/floor";
+import { addRunSpool, loadedOn, runsOnSpool, unloadSpool, cancelRun, colourHex, sameFamily, runTotals, colourStore, finishPlates, floorColumns, floorLine, gramsFor, lineColours, logPlates, pendingWeigh, returnGrams, saveFloorLines, startPlates } from "../../data/floor";
 
 const eq = (a?: string, b?: string) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 const n0 = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
@@ -36,6 +36,7 @@ export function Floor({ order, onClose }: { order: Order; onClose: () => void })
   /* Filament stock beside the table: both panes live, draggable divider. Open state and width are remembered on this device. */
   const [stock, setStock] = useState(() => { try { return localStorage.getItem("emerald:floor:stock") === "1"; } catch { return false; } });
   const [pw, setPw] = useState(() => { try { return Math.min(640, Math.max(300, Number(localStorage.getItem("emerald:floor:stockW")) || 380)); } catch { return 380; } });
+  const [ld, setLd] = useState(false);
   const toggleStock = () => { const v = !stock; setStock(v); try { localStorage.setItem("emerald:floor:stock", v ? "1" : "0"); } catch {} };
   const saveW = (w: number) => { setPw(w); try { localStorage.setItem("emerald:floor:stockW", String(w)); } catch {} };
   const drag = (e: PointerEvent) => { e.preventDefault(); const x0 = e.clientX, w0 = pw; const mv = (ev: PointerEvent) => setPw(Math.min(640, Math.max(300, w0 - (ev.clientX - x0)))); const up = (ev: PointerEvent) => { removeEventListener("pointermove", mv); removeEventListener("pointerup", up); saveW(Math.min(640, Math.max(300, w0 - (ev.clientX - x0)))); }; addEventListener("pointermove", mv); addEventListener("pointerup", up); };
@@ -83,6 +84,7 @@ export function Floor({ order, onClose }: { order: Order; onClose: () => void })
           <div class="flex flex-wrap gap-2 w-full md:w-auto min-w-0 -mr-16 max-[640px]:-mr-12 md:m-0 max-md:order-last max-md:[&>*]:flex-1 max-md:[&>*]:min-w-fit">
             <Button variant="outline" onClick={() => setLines(true)}>✎ Edit line items</Button>
             <Button variant="outline" onClick={() => setCols(true)}>✎ Edit colours</Button>
+            <Button variant="outline" onClick={() => setLd(true)}>◎ Loaded spools ({spoolsSig.value.filter((x) => x.status === "loaded" && x.active !== false).length})</Button>
             <Button variant="outline" onClick={toggleStock}>{stock ? "Hide stock" : "▥ Filament stock"}</Button>
           </div>
         </div>
@@ -157,14 +159,32 @@ export function Floor({ order, onClose }: { order: Order; onClose: () => void })
     </div>
     {hist !== null && <LazyHistory o={o} k={hist} onClose={() => setHist(null)} />}
     {logK !== null && (() => { const run = logRun ? batchesSig.value.find((b) => b.id === logRun && b.running) : undefined; return run ? <FinishPrint o={o} k={logK} run={run} onClose={close} /> : <StartPrint o={o} k={logK} part={logPart || undefined} group={logGroup} onClose={() => { close(); setTick({}); }} />; })()}
+    {ld && <LoadedSpools onClose={() => setLd(false)} />}
     {cols && <EditColours o={o} onClose={() => setCols(false)} />}
     {lines && <EditLines o={o} onClose={() => setLines(false)} />}
   </div>;
 }
 
+/** Every spool on a machine now, by machine. Take one off: weigh it once and its grams are shared over every run it fed since it went on. */
+function LoadedSpools({ onClose }: { onClose: () => void }) {
+  const [w, setW] = useState<Record<string, number>>({});
+  const on = spoolsSig.value.filter((s) => s.status === "loaded" && s.active !== false);
+  const by = sortAbc([...new Set(on.map((s) => s.printer || "No machine"))]);
+  return <Sheet open onClose={onClose} title="◎ Loaded spools" footer={<Button variant="outline" onClick={onClose}>Close</Button>}>
+    {!on.length && <p class="t-meta">No spool is loaded on any machine.</p>}
+    {by.map((m) => <div key={m} class="mb-3"><div class="text-[10.5px] font-bold tracking-wide text-c2 uppercase mb-1.5">{m}</div>
+      {on.filter((s) => (s.printer || "No machine") === m).map((s) => { const runs = runsOnSpool(s.id), busy = runs.some((b) => b.running); return <div key={s.id} class="grid grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-2.5 px-2.5 py-2 mb-1.5 rounded-lg border border-line">
+        <Sq hex={s.hex ?? colourHex(s.colour)} size="w-4 h-4" />
+        <span class="min-w-0"><b class="block text-[13px] truncate">{s.material} · {s.colour} · #{spoolNum(s)}</b><span class="block text-[11px] text-c2 truncate">{s.brand} · {spoolGross(s)} g gross in store · {runs.length} runs{busy ? " · printing" : ""}</span></span>
+        <input type="number" min={0} aria-label={`${s.colour} spool weight now, gross`} class="h-8 w-20 px-1.5 rounded-md border border-line bg-c0 text-right num" placeholder="gross g" value={w[s.id] || ""} onInput={(e) => setW({ ...w, [s.id]: n0((e.target as HTMLInputElement).value) })} />
+        <Button variant="outline" disabled={!w[s.id]} onClick={() => { unloadSpool(s.id, w[s.id]); setW({ ...w, [s.id]: 0 }); }}>Take off</Button>
+      </div>; })}</div>)}
+  </Sheet>;
+}
+
 /** Spool search: matches for the colour first, every other spool in store below in grey. */
 /** The unfinished run a spool is on (it stays locked until that run is completed or cancelled). */
-const spoolBusy = (id: string, self?: string) => batchesSig.value.find((b) => b.running && b.id !== self && b.spoolIds?.includes(id));
+const spoolBusy = (id: string, self?: string, machine?: string) => batchesSig.value.find((b) => b.running && b.id !== self && b.spoolIds?.includes(id) && !(machine && eq(b.printer, machine)));
 function SpoolPicker({ colour, machine, value, onPick, self, picked, taken }: { colour: string; machine?: string; value?: string; onPick: (id: string) => void; self?: string; picked?: string[]; /** spools already chosen for another machine in the same start */ taken?: string[] }) {
   const [q, setQ] = useState(""), [mat, setMat] = useState(""), [brand, setBrand] = useState("");
   const all = spoolsSig.value.filter((s) => s.active !== false && s.status !== "empty" && s.grams > 0);
@@ -175,7 +195,7 @@ function SpoolPicker({ colour, machine, value, onPick, self, picked, taken }: { 
   const rank = (a: Spool, b: Spool) => Number(loaded(b)) - Number(loaded(a)) || b.grams - a.grams;
   const close = (s: Spool) => Number(eq(b0(s), colour)), b0 = (s: Spool) => s.colour;
   const match = all.filter((s) => sameFamily(s.colour, colour) && hit(s)).sort((a, b) => close(b) - close(a) || rank(a, b)), other = all.filter((s) => !sameFamily(s.colour, colour) && hit(s)).sort((a, b) => a.colour.localeCompare(b.colour) || b.grams - a.grams);
-  const Row = ({ s, dim }: { s: Spool; dim?: boolean }) => { const on = picked ? picked.includes(s.id) : value === s.id, other = !!taken?.includes(s.id), busy = spoolBusy(s.id, self) ?? (other ? ({ orderNo: "this start", name: "another machine", printer: "" } as unknown as Batch) : undefined); return (
+  const Row = ({ s, dim }: { s: Spool; dim?: boolean }) => { const on = picked ? picked.includes(s.id) : value === s.id, other = !!taken?.includes(s.id), busy = spoolBusy(s.id, self, machine) ?? (other ? ({ orderNo: "this start", name: "another machine", printer: "" } as unknown as Batch) : undefined); return (
     <button type="button" disabled={!!busy} onClick={() => !busy && onPick(s.id)} aria-pressed={on} title={busy ? "In use until that print is completed" : undefined} class={`w-full grid grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-2.5 px-2.5 py-2 min-h-12 mb-1 rounded-lg text-left !min-h-0 ${busy ? "cursor-not-allowed border border-dashed border-red/50 bg-red-bg/40" : "cursor-pointer"} ${on ? "border-2 border-grn bg-grn-bg" : busy ? "" : "border border-line hover:bg-c1"} ${(dim || busy) && !on ? "opacity-60" : ""}`}>
       <Sq hex={s.hex ?? colourHex(s.colour)} size="w-4 h-4" />
       <span class="min-w-0"><b class="block text-[13px] truncate">{s.material} · {s.colour} · #{spoolNum(s)}</b><span class="block text-[11px] text-c2 truncate">{s.brand}</span>{busy && <span class="block text-[11px] font-semibold text-red truncate">In use · {busy.orderNo} · {busy.name}{busy.printer ? ` · ${busy.printer}` : ""}</span>}</span>
@@ -257,7 +277,8 @@ export function StartPrint({ o, k, onClose, simple, part: startPart, group }: { 
   const i = o.items[k], f = floorLine(o, i), cs = lineColours(i);
   const last = pendingWeigh(o, i).slice(-1)[0];
   const spoolsFor = (machine: string, skip: string[]) => Object.fromEntries(cs.map((c) => { const j = last?.colours?.findIndex((x) => eq(x, c)) ?? -1, id = j >= 0 ? last!.spoolIds?.[j] : undefined; return [c, id && !spoolBusy(id) && !skip.includes(id) ? id : bestSpool(c, machine, skip) ?? ""]; }));
-  const fresh = (skip: string[], first = false): RunRow => { const machine = first ? i.machine ?? "" : ""; return { free: !cs.length || undefined, key: crypto.randomUUID(), machine, plates: 1, per: first ? (simple ? Math.max(1, f.remaining) : i.perPlate ?? 1) : 1, part: "", sp: spoolsFor(machine, skip), picked: [], tab: "" }; };
+  const pickFor = (machine: string, sp: Record<string, string>, skip: string[] = []) => { const on = loadedOn(machine).filter((id) => !skip.includes(id)); return on.length ? on : [...new Set(Object.values(sp).filter(Boolean))]; };
+  const fresh = (skip: string[], first = false): RunRow => { const machine = first ? i.machine ?? "" : ""; const sp = spoolsFor(machine, skip); return { free: true, key: crypto.randomUUID(), machine, plates: 1, per: first ? (simple ? Math.max(1, f.remaining) : i.perPlate ?? 1) : 1, part: "", sp, picked: pickFor(machine, sp, skip), tab: "" }; };
   const [rows, setRows] = useState<RunRow[]>(() => {
     const r = fresh([], true), pt = startPart ? i.parts?.find((x) => x.name === startPart) : undefined;
     if (group && group.length > 1) {
@@ -265,9 +286,9 @@ export function StartPrint({ o, k, onClose, simple, part: startPart, group }: { 
       const common = Object.entries(ps.reduce<Record<string, number>>((m, x) => (x.printer ? { ...m, [x.printer]: (m[x.printer] ?? 0) + 1 } : m), {})).sort((a, b) => b[1] - a[1])[0]?.[0] ?? r.machine;
       const left = Math.max(1, Math.min(...ps.map((x) => i.qty - runTotals(o, i, x.name).good)));
       const sp: Record<string, string> = {}; for (const c of pcs) sp[c] = bestSpool(c, common, Object.values(sp)) ?? "";
-      return [{ ...r, part: group[0], machine: common, plates: 1, per: left, sp, tab: pcs.find((c) => !sp[c]) ?? pcs[0] ?? "" }];
+      return [{ ...r, part: group[0], machine: common, plates: 1, per: left, sp, picked: pickFor(common, sp), tab: pcs.find((c) => !sp[c]) ?? pcs[0] ?? "" }];
     }
-    if (pt) { const mach = pt.printer || r.machine, pcs = pt.colour ? [pt.colour] : cs, left = Math.max(1, i.qty - runTotals(o, i, pt.name).good); return [{ ...r, part: pt.name, machine: mach, per: left, sp: Object.fromEntries(pcs.map((c) => [c, bestSpool(c, mach) ?? ""])), tab: pcs[0] ?? "" }]; }
+    if (pt) { const mach = pt.printer || r.machine, pcs = pt.colour ? [pt.colour] : cs, left = Math.max(1, i.qty - runTotals(o, i, pt.name).good); const psp = Object.fromEntries(pcs.map((c) => [c, bestSpool(c, mach) ?? ""])); return [{ ...r, part: pt.name, machine: mach, per: left, sp: psp, picked: pickFor(mach, psp), tab: pcs[0] ?? "" }]; }
     return [{ ...r, tab: cs.find((c) => !r.sp[c]) ?? cs[0] ?? "" }];
   });
   const [cfg, setCfg] = useState(""), [open, setOpen] = useState(0), [bad, setBad] = useState(0), [why, setWhy] = useState("");
@@ -279,7 +300,7 @@ export function StartPrint({ o, k, onClose, simple, part: startPart, group }: { 
   const takenBy = (n: number) => rows.flatMap((r, j) => (j === n ? [] : idsOf(r, simple)));
   const pcsOf = (r: RunRow) => (simple ? r.per : r.plates * r.per);
   const total = rows.reduce((a, r) => a + pcsOf(r), 0);
-  const rowOk = (r: RunRow, n: number) => (simple || r.free ? r.picked.length > 0 && !r.picked.some((id) => spoolBusy(id)) : csOf(r).every((c) => r.sp[c] && !spoolBusy(r.sp[c]))) && !idsOf(r, simple).some((id) => takenBy(n).includes(id)) && (rows.length < 2 || !!r.machine) && pcsOf(r) > 0;
+  const rowOk = (r: RunRow, n: number) => (simple || r.free ? r.picked.length > 0 && !r.picked.some((id) => spoolBusy(id, undefined, r.machine)) : csOf(r).every((c) => r.sp[c] && !spoolBusy(r.sp[c], undefined, r.machine))) && !idsOf(r, simple).some((id) => takenBy(n).includes(id)) && (rows.length < 2 || !!r.machine) && pcsOf(r) > 0;
   const machinesOk = new Set(rows.map((r) => r.machine).filter(Boolean)).size === rows.filter((r) => r.machine).length;
   const ready = rows.every(rowOk) && machinesOk;
   /** Free choice of spools: any material, colour or brand. Keys are the colour name, made unique when a colour repeats. */
@@ -310,7 +331,7 @@ export function StartPrint({ o, k, onClose, simple, part: startPart, group }: { 
         {on && <div class="px-3 pb-3 border-t border-line pt-3">
           {isPhone.value && cfg !== r.key && <button type="button" onClick={() => setCfg(r.key)} class="w-full flex items-center gap-2 p-3 rounded-xl bg-c1 mb-1 text-left cursor-pointer"><span class="min-w-0 flex-1 text-[13px]"><b>{r.machine || "Any machine"}</b> · {simple ? `${r.per} pcs` : `${r.plates} × ${r.per} = ${pcs} pcs`}{r.part ? ` · ${r.part}` : ""}</span><span class="text-[12px] font-semibold underline">Change</span></button>}
           <div class={`${isPhone.value && cfg !== r.key ? "hidden" : "flex"} flex-wrap items-end gap-2 p-3 rounded-xl bg-c1 mb-1`}>
-            <label class="flex flex-col gap-1 text-[11px] text-c2">Machine<MachineSelect value={r.machine} onChange={(v) => set(n, { machine: v })} cls="!h-9 !bg-c0 border border-line" /></label>
+            <label class="flex flex-col gap-1 text-[11px] text-c2">Machine<MachineSelect value={r.machine} onChange={(v) => { const on = loadedOn(v).filter((id) => !takenBy(n).includes(id)); set(n, { machine: v, ...(on.length ? { picked: on } : {}) }); }} cls="!h-9 !bg-c0 border border-line" /></label>
             {simple ? <label class="flex flex-col gap-1 text-[11px] text-c2">Quantity to print<input type="number" min={1} class={inp} value={r.per} onInput={(e) => set(n, { per: Math.max(1, n0((e.target as HTMLInputElement).value)) })} /></label> : <>
             <label class="flex flex-col gap-1 text-[11px] text-c2">Plates<input type="number" min={1} class={inp} value={r.plates} onInput={(e) => set(n, { plates: Math.max(1, n0((e.target as HTMLInputElement).value)) })} /></label>
             <span class="pb-2 text-c2">×</span>
@@ -347,21 +368,17 @@ const FAIL_REASONS = ["Bed adhesion / warping", "Spaghetti / layer shift", "Nozz
 /** ■ Finish: pieces off the plates (good + wasted) and grams per plate from the spools picked at Start. */
 export function FinishPrint({ o, k, run, onClose, simple }: { o: Order; k: number; run: Batch; onClose: () => void; simple?: boolean }) {
   const i = o.items[k], f = floorLine(o, i);
-  const cs = run.colours?.length ? run.colours : lineColours(i);
   const [plates, setPlates] = useState(run.plates ?? 1), [per, setPer] = useState(run.perPlate ?? i.perPlate ?? 1), [bad, setBad] = useState(0), [why, setWhy] = useState(""), [hrs, setHrs] = useState(runHours(run));
-  const [sp, setSp] = useState<Record<string, string>>(() => Object.fromEntries(cs.map((c, j) => [c, run.spoolIds?.[j] ?? bestSpool(c, run.printer) ?? ""])));
-  const [g, setG] = useState<Record<string, number>>(() => Object.fromEntries(cs.map((c) => [c, i.gpp?.[c] ?? 0])));
-  const [chg, setChg] = useState<string | null>(null), [w, setW] = useState<Record<string, number>>({}), [pg, setPg] = useState<Record<string, number>>({});
-  const prior = pendingOn(o, i, run.spoolIds ?? [], run.id), priorPlates = prior.reduce((a, x) => a + (x.plates ?? 1), 0), priorPcs = prior.reduce((a, x) => a + x.units, 0);
-  const pcs = plates * per, wasted = Math.min(bad, pcs), perG = cs.reduce((a, c) => a + (g[c] || 0), 0), allPlates = plates + priorPlates;
-  /** Spools stay loaded between plates: log counts now, weigh once when the batch is done. On by default while pieces remain. */
-  const [later, setLater] = useState(!simple && f.remaining > pcs);
-  /** Spool weighed at the end (gross): grams used = gross before − gross now, spread over every plate since it was loaded. */
-  const weigh = (c: string, v: number) => { setW({ ...w, [c]: v }); const n = spoolName(sp[c]); if (n && v > 0) setG({ ...g, [c]: Math.max(0, Math.round((spoolGross(n.s) - v) / allPlates)) }); };
-  const done = () => { finishPlates(o, k, run.id, { plates, perPlate: per, wasted, spools: Object.fromEntries(cs.filter((c) => sp[c]).map((c) => [c, sp[c]])), gpp: g, later, hours: hrs, reason: why, partG: run.partsOn ? pg : undefined }); onClose(); };
+  const [pg, setPg] = useState<Record<string, number>>({}), [adding, setAdding] = useState(false);
+  /** spools coming off the machine now: their gross weight on the scale. Spools not ticked stay loaded, unweighed. */
+  const [off, setOff] = useState<Record<string, number | null>>({});
+  const live = batchesSig.value.find((b) => b.id === run.id) ?? run, ids = live.spoolIds ?? [];
+  const pcs = plates * per, wasted = Math.min(bad, pcs);
+  const weighOk = Object.values(off).every((v) => v !== null && v > 0);
+  const done = () => { finishPlates(o, k, run.id, { plates, perPlate: per, wasted, spools: {}, gpp: {}, later: true, hours: hrs, reason: why, partG: run.partsOn ? pg : undefined }); for (const [id, g] of Object.entries(off)) if (g) unloadSpool(id, g); onClose(); };
   const when = run.at ? new Date(run.at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "";
   return <Sheet huge open onClose={onClose} title={`■ Complete print · ${i.name}`}
-    footer={<><Button variant="outline" class="mr-auto text-red" onClick={() => { cancelRun(run.id); onClose(); }}>Cancel this run</Button><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={done} disabled={!pcs || (wasted > 0 && !why.trim())} title={wasted > 0 && !why.trim() ? "Pick why the pieces failed" : undefined}>Complete log</Button></>}>
+    footer={<><Button variant="outline" class="mr-auto text-red" onClick={() => { cancelRun(run.id); onClose(); }}>Cancel this run</Button><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={done} disabled={!pcs || (wasted > 0 && !why.trim()) || !weighOk} title={!weighOk ? "Type the weight of each spool coming off" : wasted > 0 && !why.trim() ? "Pick why the pieces failed" : undefined}>Complete log</Button></>}>
     <div class="max-w-[680px] mx-auto"><Head i={i} k={k} f={f}><span class="inline-block rounded-md bg-amb-bg text-amb text-[11px] font-bold px-2 py-0.5 mb-1">ON PLATE{run.printer ? ` · ${run.printer}` : ""}{run.partsOn ? ` · ${run.partsOn.length} parts together` : run.part ? ` · ${run.part}` : ""}{when ? ` · started ${when}` : ""}</span></Head>
     <div class="flex flex-wrap items-end gap-2 p-3 rounded-xl bg-c1">
       {simple ? <label class="flex flex-col gap-1 text-[11px] text-c2">Pieces printed<input type="number" min={1} class={inp} value={per} onInput={(e) => setPer(Math.max(1, n0((e.target as HTMLInputElement).value)))} /></label> : <>
@@ -378,26 +395,20 @@ export function FinishPrint({ o, k, run, onClose, simple }: { o: Order; k: numbe
       <div class="flex flex-wrap gap-1.5 mb-2">{FAIL_REASONS.map((x) => <button key={x} type="button" aria-pressed={why === x} onClick={() => setWhy(why === x ? "" : x)} class={`h-8 px-3 !min-h-0 rounded-full text-[12px] font-semibold cursor-pointer border ${why === x ? "bg-red text-c0 border-red" : "border-line text-c3 bg-c0"}`}>{x}</button>)}</div>
       <input value={FAIL_REASONS.includes(why) ? "" : why} onInput={(e) => setWhy((e.target as HTMLInputElement).value)} placeholder="Or type the reason, e.g. nozzle clog at layer 40" aria-label="Failure reason" class="h-9 w-full px-2.5 rounded-lg border border-line bg-c0 text-[13px]" /></div>}
     <div class="t-meta mt-1.5">{pcs - wasted} good · {wasted} wasted. A plate halted mid-print counts all its pieces as wasted.</div>
-    {!simple && <label class="flex items-start gap-2 mt-4 p-3 rounded-xl border border-line cursor-pointer text-[13px]"><input type="checkbox" class="mt-0.5 accent-grn" checked={later} onChange={(e) => setLater((e.target as HTMLInputElement).checked)} />
-      <span><b>Spools stay loaded — weigh at the end</b><span class="block text-[12px] text-c2">Logs pieces only. Print the next plates from the same spools; weigh once when the batch is done and the grams are split over every plate.</span></span></label>}
-    {!later && prior.length > 0 && <div class="mt-2 text-[12px] rounded-lg bg-amb-bg text-amb px-3 py-2">This weigh covers <b>{allPlates} plates</b> — {priorPlates} earlier ({priorPcs} pcs, not yet weighed) + {plates} now.</div>}
-    {!later && <>
-    <div class="text-[10.5px] font-bold tracking-wide text-c2 uppercase mt-4 mb-1.5">Material used · weigh each spool now (gross), or type grams {simple ? "used" : "per plate"}</div>
-    {cs.map((c) => { const n = spoolName(sp[c]); return <div key={c} class="mb-1.5">
-      <div class="grid grid-cols-[16px_minmax(0,1fr)_auto_auto_64px_12px] items-center gap-2.5 px-2.5 py-2 rounded-lg border border-line">
-        <Sq hex={n?.s.hex ?? colourHex(c)} size="w-4 h-4" />
-        <span class="min-w-0"><b class="block text-[13px] truncate">{n ? n.t : `${c} · no spool picked`}</b><span class="block text-[11px] text-c2 truncate">{n ? `${n.s.brand} · ${spoolGross(n.s)} g gross before` : "Pick a spool"}</span></span>
-        <button type="button" onClick={() => setChg(chg === c ? null : c)} class="text-[12px] font-semibold text-grn !min-h-0 cursor-pointer">{chg === c ? "Done" : "Change"}</button>
-        <label class="flex items-center gap-1 text-[11px] text-c2">Now<input type="number" min={0} aria-label={`${c} spool weight now, gross`} class="h-8 w-20 px-1.5 rounded-md border border-line bg-c0 text-right num" value={w[c] || ""} placeholder="gross g" onInput={(e) => weigh(c, n0((e.target as HTMLInputElement).value))} /></label>
-        <input type="number" min={0} aria-label={`${c} grams per plate`} class="h-8 w-16 px-1.5 rounded-md border border-line bg-c0 text-right num" value={g[c] || ""} placeholder="0" onInput={(e) => setG({ ...g, [c]: n0((e.target as HTMLInputElement).value) })} /><span class="text-c2 text-[12px]">g</span>
-      </div>
-      {chg === c && <div class="mt-1.5 p-2 rounded-lg bg-c1"><SpoolPicker colour={c} machine={run.printer} self={run.id} value={sp[c]} onPick={(id) => { setSp({ ...sp, [c]: id }); setChg(null); }} /></div>}
+    <div class="text-[10.5px] font-bold tracking-wide text-c2 uppercase mt-4 mb-1.5">Spools · tick Off and weigh the ones coming off</div>
+    {ids.map((id) => { const n = spoolName(id), o2 = id in off, runs = runsOnSpool(id).length; return <div key={id} class="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2.5 px-2.5 py-2 mb-1.5 rounded-lg border border-line">
+      <Sq hex={n?.s.hex ?? colourHex(n?.s.colour ?? "")} size="w-4 h-4" />
+      <span class="min-w-0"><b class="block text-[13px] truncate">{n ? n.t : "Spool no longer in store"}</b><span class="block text-[11px] text-c2 truncate">{n ? `${n.s.brand} · ${spoolGross(n.s)} g gross in store${o2 ? ` · weigh covers ${Math.max(1, runs)} run${runs > 1 ? "s" : ""}` : " · stays loaded"}` : ""}</span></span>
+      <span class="flex items-center gap-2"><label class="flex items-center gap-1 text-[12px] cursor-pointer"><input type="checkbox" class="accent-grn" checked={o2} onChange={(e) => { const x = { ...off }; if ((e.target as HTMLInputElement).checked) x[id] = null; else delete x[id]; setOff(x); }} />Off</label>
+        {o2 && <input type="number" min={0} aria-label={`${n?.t ?? "Spool"} weight now, gross`} class="h-8 w-20 px-1.5 rounded-md border border-line bg-c0 text-right num" placeholder="gross g" value={off[id] || ""} onInput={(e) => setOff({ ...off, [id]: n0((e.target as HTMLInputElement).value) || null })} />}</span>
     </div>; })}
-    <div class="mt-3 text-[13px]">Deduct <b class="num">{perG * allPlates} g</b> from store <span class="text-c2">· {allPlates} plate{allPlates > 1 ? "s" : ""} × {perG} g</span></div></>}
+    {!ids.length && <p class="t-meta mb-1.5">No spool on this run yet.</p>}
+    {adding ? <div class="p-2 rounded-lg bg-c1"><SpoolPicker colour="" machine={run.printer} self={run.id} picked={ids} onPick={(id) => { if (!ids.includes(id)) addRunSpool(run.id, id); setAdding(false); }} /><button type="button" onClick={() => setAdding(false)} class="mt-1 text-[12px] underline cursor-pointer !min-h-0">Close</button></div>
+      : <button type="button" onClick={() => setAdding(true)} class="w-full h-9 rounded-lg border border-dashed border-c2 text-[12.5px] font-medium text-c3 cursor-pointer !min-h-0">+ Add spool</button>}
     {run.partsOn && run.partsOn.length > 1 && <details class="mt-4 rounded-xl border border-line"><summary class="px-3 py-2.5 text-[13px] font-semibold cursor-pointer">What each part used <span class="font-normal text-c2">· optional</span></summary>
       <div class="px-3 pb-3 grid gap-1.5"><p class="t-meta">Only if you know it, for example from the slicer. Parts you leave empty share what is left of the plate's total equally.</p>
         {run.partsOn.map((n) => <label key={n} class="flex items-center gap-2 text-[13px]"><span class="min-w-0 flex-1 break-words">{n}</span><input type="number" min={0} aria-label={`Grams used by ${n}`} class="h-8 w-20 px-1.5 rounded-md border border-line bg-c0 text-right num" value={pg[n] || ""} placeholder="auto" onInput={(e) => setPg({ ...pg, [n]: n0((e.target as HTMLInputElement).value) })} /><span class="text-c2 text-[12px]">g</span></label>)}
-        {Object.values(pg).some((v) => v > 0) && <p class="t-meta num">Typed for parts: {Object.values(pg).reduce((a, x) => a + x, 0)} g{!later && perG * allPlates > 0 ? ` of ${perG * allPlates} g on the plate` : ""}</p>}</div></details>}
+        {Object.values(pg).some((v) => v > 0) && <p class="t-meta num">Typed for parts: {Object.values(pg).reduce((a, x) => a + x, 0)} g</p>}</div></details>}
     </div>
   </Sheet>;
 }

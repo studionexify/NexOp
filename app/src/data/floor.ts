@@ -1,7 +1,8 @@
 /** Floor sheet (bulk work sheet): colour stock, grams needed, and logging plates per line item. */
 import type { LinePart } from "../mock/types";
 import { applyPartDelta, onParts, type Batch, partPieces, batchesSig, consume, logMachineTime, log, me, ordersSig, patchOrder, spoolLabel, lineProgress, type Order, type LineItem } from "./index";
-import { filMasterSig, spoolsSig } from "./inventory";
+import { splitByPieces } from "./split";
+import { asHuman, filMasterSig, spoolsSig, spoolTare } from "./inventory";
 
 const eq = (a?: string, b?: string) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
@@ -86,6 +87,7 @@ export function startPlates(o: Order, k: number, d: { machine?: string; plates: 
   const i = o.items[k], cs = Object.keys(d.spools);
   const ids = cs.map((c) => d.spools[c]);
   const labels = ids.map((id) => { const s = spoolsSig.value.find((x) => x.id === id); return s ? spoolLabel(s) : id; });
+  loadSpools(ids, d.machine);
   batchesSig.value = [...batchesSig.value, { id: crypto.randomUUID(), orderNo: o.no, customer: o.customer, name: i.name, units: d.plates * d.perPlate, done: 0, printer: d.machine, spool: labels.join(" + ") || undefined, spoolIds: ids, colours: cs, plates: d.plates, perPlate: d.perPlate, running: true, ...(d.part ? { part: d.part } : {}), ...(d.partsOn && d.partsOn.length > 1 ? { partsOn: d.partsOn } : {}), at: new Date().toISOString(), by: me.value?.name, stage: "production" }];
   log("Started print", `${o.no} · ${d.plates * d.perPlate}× ${i.name}${d.partsOn && d.partsOn.length > 1 ? ` (${d.partsOn.join(" + ")} together)` : d.part ? ` (${d.part})` : ""}${d.machine ? ` on ${d.machine}` : ""}`);
   return setLine(o, k, { machine: d.lineMachine ?? d.machine ?? i.machine, ...(d.part ? {} : { perPlate: d.perPlate }) });
@@ -112,7 +114,7 @@ export function finishPlates(o: Order, k: number, runId: string, d: { plates: nu
   }
   const lg = logMachineTime(o, { name: i.name, printer: b?.printer ?? i.machine }, d.hours ?? 0, pcs - bad, bad, Object.values(grams).reduce((a, x) => a + x, 0)); cons.push(...lg.cons);
   const priorIds = new Set(prior.map((x) => x.id));
-  batchesSig.value = batchesSig.value.map((x) => (x.id === runId ? { ...x, running: false, endAt: new Date().toISOString(), reason: bad && d.reason?.trim() ? d.reason.trim() : undefined, weighLater: d.later || undefined, units: pcs, done: pcs - bad, failed: bad, hours: d.hours || undefined, jobIds: lg.jobIds.length ? lg.jobIds : undefined, plates: d.plates, perPlate: d.perPlate, spoolIds: Object.values(d.spools), colours: Object.keys(d.spools), grams: d.later ? undefined : grams, ...(d.partG && Object.values(d.partG).some((v) => v > 0) ? { partG: Object.fromEntries(Object.entries(d.partG).filter(([, v]) => v > 0)) } : {}), cons, by: me.value?.name ?? x.by } : priorIds.has(x.id) ? { ...x, weighLater: undefined } : x));
+  batchesSig.value = batchesSig.value.map((x) => (x.id === runId ? { ...x, running: false, endAt: new Date().toISOString(), reason: bad && d.reason?.trim() ? d.reason.trim() : undefined, weighLater: (d.later && (x.spoolIds ?? []).some((id) => !(x.grams && id in x.grams))) || undefined, units: pcs, done: pcs - bad, failed: bad, hours: d.hours || undefined, jobIds: lg.jobIds.length ? lg.jobIds : undefined, plates: d.plates, perPlate: d.perPlate, ...(d.later ? {} : { spoolIds: Object.values(d.spools), colours: Object.keys(d.spools) }), grams: d.later ? x.grams : grams, ...(d.partG && Object.values(d.partG).some((v) => v > 0) ? { partG: Object.fromEntries(Object.entries(d.partG).filter(([, v]) => v > 0)) } : {}), cons: [...(d.later ? x.cons ?? [] : []), ...cons], by: me.value?.name ?? x.by } : priorIds.has(x.id) ? { ...x, weighLater: undefined } : x));
   log("Print done", `${o.no} · ${i.name}: ${pcs - bad} good, ${bad} wasted${bad && d.reason?.trim() ? ` (${d.reason.trim()})` : ""} · ${d.later ? "weigh at the end" : `${Object.values(grams).reduce((a, x) => a + x, 0)} g over ${allPlates} plate${allPlates > 1 ? "s" : ""}`}`);
   if (asPart) return applyPartDelta(o, i.name, was, partPieces(i, batchesSig.value, o.no));
   return setLine(o, k, { printed: p.printed + pcs - bad, failed: p.failed + bad, ...(b?.part ? {} : { perPlate: d.perPlate, gpp: d.later ? i.gpp : { ...i.gpp, ...d.gpp } }) });
@@ -158,3 +160,43 @@ export function runTotals(o: Order, i: LineItem, part?: string) {
   };
 }
 export const hoursText = (h: number) => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+
+/* ---------------------------------------------------------------- spools loaded on machines */
+/** Put spools on a machine. Only status and place change, never a weight. */
+export function loadSpools(ids: string[], machine?: string) {
+  const at = new Date().toISOString();
+  spoolsSig.value = spoolsSig.value.map((s) => (ids.includes(s.id) ? { ...s, status: "loaded", printer: machine ?? s.printer, loadedAt: s.status === "loaded" && s.loadedAt && eq(s.printer, machine) ? s.loadedAt : at } : s));
+}
+/** Spools on a machine now, newest load last. */
+export const loadedOn = (machine?: string) => (machine ? spoolsSig.value.filter((s) => s.status === "loaded" && s.active !== false && machine.split(" + ").some((m) => eq(s.printer, m))).map((s) => s.id) : []);
+/** Add a spool to a run, before, during or after printing (a jam, an empty spool, a swap). */
+export function addRunSpool(runId: string, id: string) {
+  const b = batchesSig.value.find((x) => x.id === runId), s = spoolsSig.value.find((x) => x.id === id);
+  if (!b || !s || b.spoolIds?.includes(id)) return;
+  const ids = [...(b.spoolIds ?? []), id], cols = [...(b.colours ?? []), s.colour];
+  batchesSig.value = batchesSig.value.map((x) => (x.id === runId ? { ...x, spoolIds: ids, colours: cols, spool: [x.spool, spoolLabel(s)].filter(Boolean).join(" + ") } : x));
+  if (!(s.status === "loaded" && eq(s.printer, b.printer))) loadSpools([id], b.printer);
+  log("Added spool to run", `${b.orderNo} · ${b.name} · ${spoolLabel(s)}`);
+}
+/** Runs a spool fed since it was loaded and that its weigh has not covered yet. */
+export const runsOnSpool = (id: string) => { const s = spoolsSig.value.find((x) => x.id === id), from = s?.loadedAt ?? "";
+  return batchesSig.value.filter((b) => b.spoolIds?.includes(id) && !(b.grams && id in b.grams) && (b.running || b.weighLater || (!!from && (b.endAt ?? b.at ?? "") >= from))); };
+/** Pieces a run counts for a share of a spool's grams: good + wasted, or the planned pieces while still printing. */
+const piecesOf = (b: Batch) => (b.running ? b.units : (b.done || 0) + (b.failed || 0)) || 1;
+/**
+ * Take a spool off its machine and weigh it (gross, on the scale). Grams used = its store weight − net now,
+ * shared over every run since it was loaded by pieces (wasted ones too), charged to each run's order.
+ */
+export function unloadSpool(id: string, gross: number) {
+  const s = spoolsSig.value.find((x) => x.id === id); if (!s) return;
+  const net = Math.max(0, Math.round(gross - spoolTare(s))), used = Math.round(s.grams - net), runs = runsOnSpool(id);
+  const shares = used > 0 && runs.length ? splitByPieces(used, runs.map(piecesOf)) : [];
+  const add = new Map<string, { g: number; c: string }>();
+  runs.forEach((b, j) => { const g = shares[j] ?? 0; const c = g > 0 ? consume({ kind: "filament", item: spoolLabel(s), qty: g, orderNo: b.orderNo, batch: b.name, printer: b.printer, spoolId: id }).id : ""; add.set(b.id, { g, c }); });
+  batchesSig.value = batchesSig.value.map((b) => { const a = add.get(b.id); if (!a) return b;
+    const grams = { ...(b.grams ?? {}), [id]: a.g }, all = (b.spoolIds ?? []).every((x) => x in grams);
+    return { ...b, grams, cons: a.c ? [...(b.cons ?? []), a.c] : b.cons, weighLater: b.running || !all ? b.weighLater : undefined }; });
+  // the scale is the truth: a spool that weighs more than the store said (or fed no run) is set to what it weighs
+  asHuman("unload-weigh", () => { spoolsSig.value = spoolsSig.value.map((x) => (x.id === id ? { ...x, ...(used <= 0 || !runs.length ? { grams: net } : {}), status: net <= 0 ? "empty" : "open", printer: undefined, loadedAt: undefined, weighed: new Date().toISOString() } : x)); });
+  log("Spool off & weighed", `${spoolLabel(s)} · ${Math.max(0, used)} g over ${runs.length} run${runs.length === 1 ? "" : "s"}`);
+}
