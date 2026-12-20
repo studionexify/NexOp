@@ -171,7 +171,7 @@ function LoadedSpools({ onClose }: { onClose: () => void }) {
   const on = spoolsSig.value.filter((s) => s.status === "loaded" && s.active !== false);
   const by = sortAbc([...new Set(on.map((s) => s.printer || "No machine"))]);
   return <Sheet open onClose={onClose} title="◎ Loaded spools" footer={<Button variant="outline" onClick={onClose}>Close</Button>}>
-    {!on.length && <p class="t-meta">No spool is loaded on any machine.</p>}
+    {!on.length && <p class="t-meta">None loaded.</p>}
     {by.map((m) => <div key={m} class="mb-3"><div class="text-[10.5px] font-bold tracking-wide text-c2 uppercase mb-1.5">{m}</div>
       {on.filter((s) => (s.printer || "No machine") === m).map((s) => { const runs = runsOnSpool(s.id), busy = runs.some((b) => b.running); return <div key={s.id} class="grid grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-2.5 px-2.5 py-2 mb-1.5 rounded-lg border border-line">
         <Sq hex={s.hex ?? colourHex(s.colour)} size="w-4 h-4" />
@@ -378,7 +378,7 @@ export function FinishPrint({ o, k, run, onClose, simple }: { o: Order; k: numbe
   const done = () => { finishPlates(o, k, run.id, { plates, perPlate: per, wasted, spools: {}, gpp: {}, later: true, hours: hrs, reason: why, partG: run.partsOn ? pg : undefined }); for (const [id, g] of Object.entries(off)) if (g) unloadSpool(id, g); onClose(); };
   const when = run.at ? new Date(run.at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "";
   return <Sheet huge open onClose={onClose} title={`■ Complete print · ${i.name}`}
-    footer={<><Button variant="outline" class="mr-auto text-red" onClick={() => { cancelRun(run.id); onClose(); }}>Cancel this run</Button><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={done} disabled={!pcs || (wasted > 0 && !why.trim()) || !weighOk} title={!weighOk ? "Type the weight of each spool coming off" : wasted > 0 && !why.trim() ? "Pick why the pieces failed" : undefined}>Complete log</Button></>}>
+    footer={<><Button variant="outline" class="mr-auto text-red" onClick={() => { cancelRun(run.id); onClose(); }}>Cancel this run</Button><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={done} disabled={!pcs || (wasted > 0 && !why.trim()) || !weighOk} title={!weighOk ? "Weigh each spool coming off" : wasted > 0 && !why.trim() ? "Pick why the pieces failed" : undefined}>Complete log</Button></>}>
     <div class="max-w-[680px] mx-auto"><Head i={i} k={k} f={f}><span class="inline-block rounded-md bg-amb-bg text-amb text-[11px] font-bold px-2 py-0.5 mb-1">ON PLATE{run.printer ? ` · ${run.printer}` : ""}{run.partsOn ? ` · ${run.partsOn.length} parts together` : run.part ? ` · ${run.part}` : ""}{when ? ` · started ${when}` : ""}</span></Head>
     <div class="flex flex-wrap items-end gap-2 p-3 rounded-xl bg-c1">
       {simple ? <label class="flex flex-col gap-1 text-[11px] text-c2">Pieces printed<input type="number" min={1} class={inp} value={per} onInput={(e) => setPer(Math.max(1, n0((e.target as HTMLInputElement).value)))} /></label> : <>
@@ -395,14 +395,13 @@ export function FinishPrint({ o, k, run, onClose, simple }: { o: Order; k: numbe
       <div class="flex flex-wrap gap-1.5 mb-2">{FAIL_REASONS.map((x) => <button key={x} type="button" aria-pressed={why === x} onClick={() => setWhy(why === x ? "" : x)} class={`h-8 px-3 !min-h-0 rounded-full text-[12px] font-semibold cursor-pointer border ${why === x ? "bg-red text-c0 border-red" : "border-line text-c3 bg-c0"}`}>{x}</button>)}</div>
       <input value={FAIL_REASONS.includes(why) ? "" : why} onInput={(e) => setWhy((e.target as HTMLInputElement).value)} placeholder="Or type the reason, e.g. nozzle clog at layer 40" aria-label="Failure reason" class="h-9 w-full px-2.5 rounded-lg border border-line bg-c0 text-[13px]" /></div>}
     <div class="t-meta mt-1.5">{pcs - wasted} good · {wasted} wasted. A plate halted mid-print counts all its pieces as wasted.</div>
-    <div class="text-[10.5px] font-bold tracking-wide text-c2 uppercase mt-4 mb-1.5">Spools · tick Off and weigh the ones coming off</div>
+    <div class="text-[10.5px] font-bold tracking-wide text-c2 uppercase mt-4 mb-1.5">Spools · tick Off to weigh</div>
     {ids.map((id) => { const n = spoolName(id), o2 = id in off, runs = runsOnSpool(id).length; return <div key={id} class="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2.5 px-2.5 py-2 mb-1.5 rounded-lg border border-line">
       <Sq hex={n?.s.hex ?? colourHex(n?.s.colour ?? "")} size="w-4 h-4" />
-      <span class="min-w-0"><b class="block text-[13px] truncate">{n ? n.t : "Spool no longer in store"}</b><span class="block text-[11px] text-c2 truncate">{n ? `${n.s.brand} · ${spoolGross(n.s)} g gross in store${o2 ? ` · weigh covers ${Math.max(1, runs)} run${runs > 1 ? "s" : ""}` : " · stays loaded"}` : ""}</span></span>
+      <span class="min-w-0"><b class="block text-[13px] truncate">{n ? n.t : "Not in store"}</b><span class="block text-[11px] text-c2 truncate">{n ? `${n.s.brand} · ${spoolGross(n.s)} g gross${o2 ? ` · covers ${Math.max(1, runs)} run${runs > 1 ? "s" : ""}` : " · stays loaded"}` : ""}</span></span>
       <span class="flex items-center gap-2"><label class="flex items-center gap-1 text-[12px] cursor-pointer"><input type="checkbox" class="accent-grn" checked={o2} onChange={(e) => { const x = { ...off }; if ((e.target as HTMLInputElement).checked) x[id] = null; else delete x[id]; setOff(x); }} />Off</label>
         {o2 && <input type="number" min={0} aria-label={`${n?.t ?? "Spool"} weight now, gross`} class="h-8 w-20 px-1.5 rounded-md border border-line bg-c0 text-right num" placeholder="gross g" value={off[id] || ""} onInput={(e) => setOff({ ...off, [id]: n0((e.target as HTMLInputElement).value) || null })} />}</span>
     </div>; })}
-    {!ids.length && <p class="t-meta mb-1.5">No spool on this run yet.</p>}
     {adding ? <div class="p-2 rounded-lg bg-c1"><SpoolPicker colour="" machine={run.printer} self={run.id} picked={ids} onPick={(id) => { if (!ids.includes(id)) addRunSpool(run.id, id); setAdding(false); }} /><button type="button" onClick={() => setAdding(false)} class="mt-1 text-[12px] underline cursor-pointer !min-h-0">Close</button></div>
       : <button type="button" onClick={() => setAdding(true)} class="w-full h-9 rounded-lg border border-dashed border-c2 text-[12.5px] font-medium text-c3 cursor-pointer !min-h-0">+ Add spool</button>}
     {run.partsOn && run.partsOn.length > 1 && <details class="mt-4 rounded-xl border border-line"><summary class="px-3 py-2.5 text-[13px] font-semibold cursor-pointer">What each part used <span class="font-normal text-c2">· optional</span></summary>

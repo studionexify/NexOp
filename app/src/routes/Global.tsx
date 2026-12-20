@@ -408,7 +408,7 @@ export function SettingsPage() {
   const pane = (id: string) => {
     const x = PANELS.find((q) => q.id === id)!;
     const body = id === "account" ? <AccountBody /> : id === "books" ? <BooksModeCard /> : id === "cloud" ? <CloudCard /> : id === "team" ? <UsersBody /> : id === "business" ? <BusinessBody /> : id === "rates" ? <RatesEditor /> : id === "integrations" ? <IntegrationsBody /> :
-      <Card class="flex flex-wrap items-center justify-between gap-2"><span class="text-sm">Prototype data is saved on this device.</span><Button variant="outline" onClick={() => ask("Erase all local data and reload the sample data?").then((ok) => ok && resetAll())}>Reset sample data</Button></Card>;
+      <Card class="flex flex-wrap items-center justify-between gap-2"><span class="text-sm">Prototype data is saved on this device.</span><span class="flex gap-2"><Button variant="outline" onClick={() => import("../data/backup").then((b) => b.exportBackup())}>Export backup</Button><Button variant="outline" onClick={() => ask("Erase all local data and reload the sample data?").then((ok) => ok && resetAll())}>Reset sample data</Button></span></Card>;
     return <Panel key={id} id={id} icon={x.icon} title={x.label} note={x.note} action={id === "cloud" ? <CloudStatus /> : undefined}>{body}</Panel>;
   };
   const small = panels.filter((x) => ["account", "books", "cloud"].includes(x.id)), big = panels.filter((x) => !["account", "books", "cloud"].includes(x.id));

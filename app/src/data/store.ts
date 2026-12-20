@@ -78,6 +78,8 @@ export function applyRemote(changes: Change[]) {
 export const setSyncSink = (f: Sink | null) => (sink = f);
 /** Snapshot of everything syncable, used for the first upload of a device. */
 export const syncedKinds = () => new Set([...registry.keys()].filter((k) => !LOCAL_ONLY.has(k)));
+/** Every list as this tab holds it in memory, for a backup file (the sign-in session is left out). */
+export const snapshot = () => Object.fromEntries([...registry].filter(([k]) => k !== "session").map(([k, s]) => [k, s.value]));
 export const allRecords = (): Change[] => [...registry].filter(([k]) => !LOCAL_ONLY.has(k)).flatMap(([k, s]) => diff(k, undefined, s.value));
 
 /** Key-order-independent fingerprint of a record, so a row read back from the database (jsonb reorders keys) matches the local copy. */
