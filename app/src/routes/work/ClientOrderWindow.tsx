@@ -4,12 +4,12 @@
  * Footer: Back, Edit details, and the one button that moves the order forward (gates and overrides as in the old side panel).
  */
 import { useState } from "preact/hooks";
-import { Button, Sheet, Status, askText } from "../../ui";
+import { Button, Sheet, Status } from "../../ui";
 import { Thumb } from "../../ui/media";
 import { lazy, navigate } from "../../router";
 import {
-  advancesOf, can, clientsSig, gateReason, historySig, inr, invoicesSig, lineProgress, me, moveTo, nextOf, orderProgress, orderTotal, patchOrder, prevOf, shipmentsSig,
-  shortDate, STAGE_LABEL, STAGE_ORDER, SUGGESTED, batchesSig, type Order, type Stage, openOrderSig,
+  advancesOf, clientsSig, gateReason, historySig, inr, invoicesSig, lineProgress, moveTo, nextOf, orderProgress, orderTotal, patchOrder, prevOf, shipmentsSig,
+  shortDate, STAGE_LABEL, SUGGESTED, batchesSig, type Order, type Stage, openOrderSig,
 } from "../../data";
 import { quoteOf } from "../../data/quoting";
 import { RecordSheet } from "./RecordForms";
@@ -50,17 +50,7 @@ export function ClientOrderWindow({ order, onClose, onOpen, onEdit }: { order: O
   /** Same rules as the old panel: back needs a reason; forward passes the gate, or an owner/manager overrides with a reason. */
   const go = async (to: Stage) => {
     if (to === order.stage) return;
-    const back = STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf(order.stage);
-    let reason = "";
-    if (back) { reason = (await askText(`Reason for sending ${order.no} back to ${STAGE_LABEL[to]}?`)) ?? ""; if (!reason.trim()) return; }
-    const passing = STAGE_ORDER.slice(STAGE_ORDER.indexOf(order.stage), STAGE_ORDER.indexOf(to)).filter((s) => s === order.stage || flow.includes(s));
-    const block = back ? null : passing.map((s) => gateReason({ ...order, stage: s }, batchesSig.value)).find(Boolean) ?? null;
-    if (block) {
-      if (!can("work") || !["owner", "partner", "manager"].includes(me.value?.role ?? "")) { setMsg(block); return; }
-      reason = (await askText(`${block}\n\nOverride and move anyway? Give a reason:`, { ok: "Override" })) ?? ""; if (!reason.trim()) { setMsg(block); return; }
-      reason = `override: ${reason}`;
-    }
-    setMsg(""); refresh(moveTo(order, to, reason));
+    setMsg(""); refresh(moveTo(order, to));
   };
 
   /* What the current step needs: [what is done?, button label, action] */
@@ -102,7 +92,7 @@ export function ClientOrderWindow({ order, onClose, onOpen, onEdit }: { order: O
           {cur === "shipping" && !order.paid && <Button variant="outline" onClick={() => setRec("paid")}>Record payment</Button>}
         </div>}
         {isCur && n?.ok && next && <p class="text-[12.5px] font-medium text-grn">Done. Move to {STAGE_LABEL[next]} when you are ready.</p>}
-        {!isCur && !done && <p class="t-meta">This step opens when the order gets here.</p>}
+        {!isCur && <Button variant="outline" class="self-start" onClick={() => go(shown)}>Move order to {STAGE_LABEL[shown]}</Button>}
         {!isCur && at >= 0 && <button class="text-[12px] underline self-start cursor-pointer !min-h-0" onClick={() => setView(null)}>Back to the current step</button>}
       </Box>
       {gate && cur !== "archived" && isCur && <p class="text-[12px] text-c3" role="note">⚠ {gate}</p>}

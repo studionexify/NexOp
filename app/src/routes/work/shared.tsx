@@ -10,8 +10,8 @@ import { LinkedTasks } from "../Todo";
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { WORK_TABS } from "../../nav";
-import { ask, askText, Pick, Button, DetailHead, Fold, Icon, Page, Status } from "../../ui";
-import { startRun, finishRun, runHours, undoRun, gramsPerPiece, runSpools, spoolLabel, printersSig, lineProgress, orderProgress, storeMedia, shrinkImage, can, BATCH_LABEL, BATCH_STAGES, batchAction, batchesSig, batchTo, checks, consume, duplicateOrder, inr, moveTo, gateReason, me, itemsSig, nextOf, orderConsumption, orderTotal, packSig, patchOrder, prevOf, shortDate, spoolsSig, STAGE_LABEL, STAGE_ORDER, SUGGESTED, TYPE_LABEL, historySig, designSig, photosSig, nowS, uid, type Stage, UNIT, type Batch, type ConKind, type Order, type OrderType } from "../../data";
+import { ask, Pick, Button, DetailHead, Fold, Icon, Page, Status } from "../../ui";
+import { startRun, finishRun, runHours, undoRun, gramsPerPiece, runSpools, spoolLabel, printersSig, lineProgress, orderProgress, storeMedia, shrinkImage, can, BATCH_LABEL, BATCH_STAGES, batchAction, batchesSig, batchTo, checks, consume, duplicateOrder, inr, moveTo, gateReason, itemsSig, nextOf, orderConsumption, orderTotal, packSig, patchOrder, prevOf, shortDate, spoolsSig, STAGE_LABEL, STAGE_ORDER, SUGGESTED, TYPE_LABEL, historySig, designSig, photosSig, nowS, uid, type Stage, UNIT, type Batch, type ConKind, type Order, type OrderType } from "../../data";
 import { Thumb } from "../../ui/media";
 import { StageStrip } from "../../ui/stage-strip";
 import { PartsButton } from "./Parts";
@@ -74,17 +74,7 @@ export function OrderDetail({ order, onClose, onOpen, onStage }: { order: Order;
   const gate = gateReason(order, batchesSig.value);
   const go = async (to: Stage) => {
     if (to === order.stage) return;
-    const back = STAGE_ORDER.indexOf(to) < STAGE_ORDER.indexOf(order.stage);
-    let reason = "";
-    if (back) { reason = (await askText(`Reason for sending ${order.no} back to ${STAGE_LABEL[to]}?`)) ?? ""; if (!reason.trim()) return; }
-    const passing = STAGE_ORDER.slice(STAGE_ORDER.indexOf(order.stage), STAGE_ORDER.indexOf(to)).filter((s) => s === order.stage || SUGGESTED[order.type].includes(s));
-    const block = back ? null : passing.map((s) => gateReason({ ...order, stage: s }, batchesSig.value)).find(Boolean) ?? null;
-    if (block) {
-      if (!can("work") || !["owner", "partner", "manager"].includes(me.value?.role ?? "")) { setMsg(block); return; }
-      reason = (await askText(`${block}\n\nOverride and move anyway? Give a reason:`, { ok: "Override" })) ?? ""; if (!reason.trim()) { setMsg(block); return; }
-      reason = `override: ${reason}`;
-    }
-    onOpen(moveTo(order, to, reason));
+    onOpen(moveTo(order, to));
   };
   const hist = historySig.value.filter((h) => h.orderNo === order.no);
   const photos = photosSig.value.filter((p) => p.ref === order.no);
@@ -121,7 +111,7 @@ export function OrderDetail({ order, onClose, onOpen, onStage }: { order: Order;
       {seg === "client" && order.stage === "production" && (() => { const t = orderProgress(order);
         return <div class="rounded-xl border border-line bg-c1/50 p-3 mb-2 grid gap-2" role="group" aria-label="Next step">
           <div class="text-[13px]"><b>Print</b><span class="block t-meta">{t.printed}/{t.qty} printed · {t.pending} left{t.failed ? ` · ${t.failed} wasted` : ""}</span></div>
-          <div class="flex flex-wrap gap-2"><Button onClick={() => setFl(true)}>{t.printed || t.failed ? "Open floor sheet" : "Start printing"}</Button>{t.pending === 0 && next && <Button variant="outline" onClick={() => go(next)}>Move to {STAGE_LABEL[next]} →</Button>}</div>
+          <div class="flex flex-wrap gap-2"><Button onClick={() => setFl(true)}>{t.printed || t.failed ? "Open floor sheet" : "Start printing"}</Button>{next && <Button variant={t.pending === 0 ? "primary" : "outline"} onClick={() => go(next)}>Move to {STAGE_LABEL[next]} →</Button>}</div>
         </div>; })()}
       {seg === "client" && ["qc", "packing", "invoice", "shipping"].includes(order.stage) && (() => {
         const handed = !!order.delivery && order.delivery.method !== "courier";
@@ -132,7 +122,7 @@ export function OrderDetail({ order, onClose, onOpen, onStage }: { order: Order;
           <div class="flex flex-wrap gap-2">{!S.ok && <Button onClick={() => setRec(S.f)}>{S.l}</Button>}
             {order.stage === "packing" && !S.ok && <Button variant="outline" onClick={() => onOpen(patchOrder(order, { skipPacking: true }))}>Skip packing</Button>}
             {order.stage === "shipping" && !order.paid && <Button variant="outline" onClick={() => setRec("paid")}>Record payment</Button>}
-            {(S.ok || order.stage === "invoice") && next && <Button variant={S.ok ? "primary" : "outline"} onClick={() => go(next)}>Move to {STAGE_LABEL[next]} →</Button>}</div>
+            {next && <Button variant={S.ok ? "primary" : "outline"} onClick={() => go(next)}>Move to {STAGE_LABEL[next]} →</Button>}</div>
         </div>; })()}
       {gate && order.stage !== "archived" && !(seg === "client" && ["quotation", "production", "qc", "packing", "invoice", "shipping"].includes(order.stage)) && <p class="text-[11px] mb-2 text-c3" role="note">⚠ {gate}</p>}
       {msg && <p class="text-sm mb-2 font-medium" role="status">{msg}</p>}
