@@ -7,6 +7,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     { href: "/work/b2b", label: "Bulk & B2B", icon: "work" },
     { href: "/work", label: "Client", icon: "user" },
     { href: "/work/inhouse", label: "In-house", icon: "wrench" },
+    { href: "/work/warehouse", label: "Warehouse", icon: "box" },
   ] },
   { label: "Operations", items: [
     { href: "/workshop", label: "Store", icon: "box" },
@@ -51,6 +52,7 @@ export const WORK_TABS = [
   { href: "/work/invoice", label: "Invoice" },
   { href: "/work/shipping", label: "Shipping" },
   { href: "/work/archive", label: "Archive" },
+  { href: "/work/warehouse", label: "Warehouse" },
   { href: "/work/bulk", label: "Bulk batches" },
   { href: "/work/failures", label: "Failures" },
   { href: "/work/clients", label: "Clients" },

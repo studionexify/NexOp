@@ -228,7 +228,7 @@ function EditOrder({ order, onDone }: { order: Order; onDone: (o: Order | null) 
             <th class={th}>Qty</th><th class={th}>₹ each</th><th class={th}>Printed</th><th class={th}>Wasted</th><th class={th}>Pending</th><th class={th}>Amount</th><th class={th} />
           </tr></thead>
           <tbody>
-            {o.items.map((i, k) => { const p = lineProgress(o, i); return (
+            {o.items.map((i, k) => { const p = lineProgress(o, i, undefined, true); return (
               <tr key={k} class="border-t border-line align-middle"
                 onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); attach(k, e.dataTransfer?.files?.[0]); }}
                 onPaste={(e) => { const fl = [...(e.clipboardData?.files ?? [])][0]; if (fl) { e.preventDefault(); attach(k, fl); } }}>

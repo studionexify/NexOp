@@ -51,6 +51,7 @@ const routes: [string, any][] = [
   ["/alerts", L(g, "Alerts")],
   ["/work/bulk", D(() => import("./routes/work/Bulk"))],
   ["/work/failures", D(() => import("./routes/work/Failures"))],
+  ["/work/warehouse", D(() => import("./routes/work/Warehouse"))],
   ["/workshop", L(ws, "Filament")],
   ["/workshop/printers", L(ws, "Printers")],
   ["/workshop/filament", L(ws, "Filament")], // old link

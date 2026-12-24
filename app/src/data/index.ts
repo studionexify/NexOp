@@ -4,6 +4,8 @@ import { persisted as P } from "./store";
 import type { Batch, BatchStage, ConKind, Consumption, Log, LogKind, Order, OrderType, Stage } from "../mock/types";
 import { STAGE_LABEL, STAGE_ORDER } from "./flows";
 import { expensesSig } from "./ledger";
+import { movedNet, type WhMove } from "./warehouse";
+export * from "./warehouse";
 
 export * from "../mock/types";
 
@@ -13,6 +15,8 @@ effect(() => { const o = ordersSig.value; if (o.some((x) => x.stage === "po")) o
 export const batchesSig = P<Batch[]>("batches", []);
 export const logsSig = P<Log[]>("logs", []);
 export const consSig = P<Consumption[]>("consumption", []);
+/** Warehouse moves of finished pieces (see warehouse.ts). */
+export const whMovesSig = P<WhMove[]>("warehouse", []);
 spoolUseSrc.value = consSig;
 import { spoolUseSrc, spoolsSig, packSig, itemsSig, printersSig, jobsSig, isSpoolItem, nextSpoolNo, filMasterSig } from "./inventory";
 export * from "./inventory";
@@ -161,9 +165,11 @@ export const vQuotes = () => _quotes.value.filter((q) => _shown(q.pay ?? ordersS
 
 /** Bulk tracking per line: good units printed, units wasted to bad prints, units still to print.
  *  Uses the counts stored on the line; falls back to this order's batches named after the line. */
-export function lineProgress(o: Order, i: Order["items"][number], batches = batchesSig.value) {
+/** `own`: this line's own prints only, without warehouse moves in or out. Use it wherever counts are written back onto the line. */
+export function lineProgress(o: Order, i: Order["items"][number], batches = batchesSig.value, own = false) {
   const all = batches.filter((b) => b.orderNo === o.no && b.name === i.name), mine = all.filter((b) => !b.running);
-  const printed = i.printed ?? mine.reduce((s, b) => s + (b.done || 0), 0);
+  // warehouse moves: pieces moved in count as printed for this line, pieces moved out no longer do
+  const printed = Math.max(0, (i.printed ?? mine.reduce((s, b) => s + (b.done || 0), 0)) + (own ? 0 : movedNet(o.no, i.name, whMovesSig.value)));
   const failed = i.failed ?? mine.reduce((s, b) => s + (b.failed ?? (b.stage !== "production" ? Math.max(0, b.units - b.done) : 0)), 0);
   const printing = all.filter((b) => b.running).reduce((s, b) => s + b.units, 0);
   return { printed, failed, printing, pending: Math.max(0, i.qty - printed) };
