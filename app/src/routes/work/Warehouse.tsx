@@ -8,6 +8,7 @@ import { WorkShell } from "./shared";
 const chip = "inline-flex items-center rounded-full px-2 h-5 text-[11px] font-semibold whitespace-nowrap";
 const OFF = "__off", NEW = "__new";
 type View = "All" | "Free" | "Reserved";
+const split = (l: WhLine) => <span class="inline-flex gap-1">{l.reserved > 0 && <span class={`${chip} bg-c1 text-c3`}>{l.reserved} reserved</span>}{l.free > 0 && <span class={`${chip} bg-grn-bg text-grn`}>{l.free} free</span>}</span>;
 
 export const stockNow = () => warehouse(vOrders(), (o, i) => lineProgress(o, i).printed);
 
@@ -57,24 +58,27 @@ export default function Warehouse() {
     whMovesSig.value = whMovesSig.value.filter((x) => x.id !== id); log("Undid stock move", `${m.qty} × ${m.fromItem} back to ${m.fromNo}`, "stock"); };
   const kpi = (l: string, v: number, c = "") => <div><div class="text-[11px] text-c2">{l}</div><div class={`num text-[22px] font-semibold leading-tight ${c}`}>{v}</div></div>;
   return <WorkShell title="Warehouse" sub="Printed pieces on the shelf. Everything printed lands here and moves out from here.">
-    <div class="flex flex-wrap gap-x-9 gap-y-3 mb-4">{kpi("Pieces on hand", sum("onHand"))}{kpi("Reserved for their order", sum("reserved"))}{kpi("Free to move", sum("free"), "text-grn")}</div>
+    <div class="flex flex-wrap gap-x-5 gap-y-2 mb-3">{kpi("Pieces on hand", sum("onHand"))}{kpi("Reserved for their order", sum("reserved"))}{kpi("Free to move", sum("free"), "text-grn")}</div>
     <div class="flex flex-wrap items-center gap-2 mb-3"><Pick value={view} on={setView} items={["All", "Free", "Reserved"] as View[]} />
-      <input type="search" value={q} placeholder="Find item, order, colour" aria-label="Find stock" onInput={(e) => setQ((e.target as HTMLInputElement).value)} class="h-9 flex-1 min-w-[12rem] px-3 rounded-lg border border-line bg-c0 text-[13px]" /></div>
+      <input type="search" value={q} placeholder="Find item, order, colour" aria-label="Find stock" onInput={(e) => setQ((e.target as HTMLInputElement).value)} class="h-9 w-[18rem] max-w-full px-3 rounded-lg border border-line bg-c0 text-[13px]" /></div>
     <Section title="Stock" note={String(rows.length)}>
       {!rows.length ? <p class="t-meta px-1">{all.length ? "Nothing matches." : "The warehouse is empty. Good pieces appear here as runs come off the printers."}</p>
-        : <div class="grid gap-1.5">{rows.map((l) => <div key={`${l.orderNo}:${l.item}`} class="rounded-lg border border-line px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
-          <Thumb thumb={l.thumb} alt={l.item} />
-          <span class="min-w-0 flex-1"><b class="block break-words">{l.item}</b><span class="t-meta block break-words">{l.orderNo} · {l.customer || "—"} · {TYPE_LABEL[l.type]} · {[l.material, l.colour].filter(Boolean).join(" · ")}</span></span>
-          {l.reserved > 0 && <span class={`${chip} bg-c1 text-c3`}>{l.reserved} reserved</span>}
-          {l.free > 0 && <span class={`${chip} bg-grn-bg text-grn`}>{l.free} free</span>}
-          <span class="num font-semibold w-12 text-right">{l.onHand}</span>
-          <Button variant="outline" onClick={() => setMv(l)}>Move</Button></div>)}</div>}
+        : <div class="overflow-x-auto"><table class="w-auto border-collapse text-[13px]">
+          <thead><tr class="text-[11px] text-c2 uppercase text-left"><th class="px-1.5 py-1" /><th class="px-1.5">Item</th><th class="px-1.5 text-right max-md:hidden">On hand</th><th class="px-1.5 max-md:hidden">Reserved · free</th><th class="px-1.5 max-md:hidden" /></tr></thead>
+          <tbody>{rows.map((l) => <tr key={`${l.orderNo}:${l.item}`} class="border-t border-line align-middle">
+            <td class="px-1.5 py-1"><Thumb thumb={l.thumb} alt={l.item} /></td>
+            <td class="px-1.5 max-w-[22rem]"><b class="block break-words">{l.item}</b><span class="t-meta block break-words">{l.orderNo} · {l.customer || "—"} · {TYPE_LABEL[l.type]} · {[l.material, l.colour].filter(Boolean).join(" · ")}</span>
+              {/* phone: counts and Move sit under the item instead of in their own columns */}
+              <span class="md:hidden mt-1 flex flex-wrap items-center gap-1.5"><b class="num">{l.onHand} on hand</b>{split(l)}<Button variant="outline" onClick={() => setMv(l)}>Move</Button></span></td>
+            <td class="px-1.5 num font-semibold text-right max-md:hidden">{l.onHand}</td>
+            <td class="px-1.5 max-md:hidden">{split(l)}</td>
+            <td class="px-1.5 max-md:hidden"><Button variant="outline" onClick={() => setMv(l)}>Move</Button></td></tr>)}</tbody></table></div>}
     </Section>
     <Section title="Recent moves" note={String(whMovesSig.value.length)}>
-      {!moves.length ? <p class="t-meta px-1">No moves yet.</p> : <div class="grid gap-1">{moves.map((m) => <div key={m.id} class="rounded-lg border border-line px-3 py-1.5 flex flex-wrap items-center gap-x-3 text-[12.5px]">
-        <span class="num t-meta w-16">{shortDate(m.at.slice(0, 10))}</span><b class="num">{m.qty} ×</b><span class="font-medium">{m.fromItem}</span>
-        <span class="t-meta">{m.fromNo} → {m.toNo ? `${m.toNo} · ${byNo(m.toNo)?.customer ?? ""} · ${m.toItem}` : "written off"}{m.note ? ` · ${m.note}` : ""}{m.by ? ` · ${m.by}` : ""}</span>
-        <button type="button" onClick={() => undo(m.id)} class="ml-auto underline text-c3 cursor-pointer !min-h-0">Undo</button></div>)}</div>}
+      {!moves.length ? <p class="t-meta px-1">No moves yet.</p> : <div class="grid gap-1 justify-items-start">{moves.map((m) => <div key={m.id} class="rounded-lg border border-line px-2.5 py-1.5 flex flex-wrap items-center gap-x-2 text-[12.5px] max-w-full">
+        <span class="num t-meta">{shortDate(m.at.slice(0, 10))}</span><b class="num">{m.qty} ×</b><span class="font-medium">{m.fromItem}</span>
+        <span class="t-meta">{m.fromNo} → {m.toNo ? [m.toNo, byNo(m.toNo)?.customer || (byNo(m.toNo) && TYPE_LABEL[byNo(m.toNo)!.type]), m.toItem].filter(Boolean).join(" · ") : "written off"}{m.note ? ` · ${m.note}` : ""}{m.by ? ` · ${m.by}` : ""}</span>
+        <button type="button" onClick={() => undo(m.id)} class="underline text-c3 cursor-pointer !min-h-0">Undo</button></div>)}</div>}
     </Section>
     {mv && <MoveSheet l={mv} onClose={() => setMv(null)} />}
   </WorkShell>;
