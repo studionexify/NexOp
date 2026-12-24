@@ -47,7 +47,7 @@ const setLine = (o: Order, k: number, patch: Partial<LineItem>): Order => patchO
  * Every gram on the plates is consumed, good or bad. `deduct` false = already printed, counts only.
  */
 export function logPlates(o: Order, k: number, d: { good: number; wasted: number; plates: number; perPlate: number; gpp: Record<string, number>; deduct: boolean; /** why pieces failed */ reason?: string }): Order {
-  const i = o.items[k], p = lineProgress(o, i);
+  const i = o.items[k], p = lineProgress(o, i, undefined, true);
   const grams: Record<string, number> = {}, cons: string[] = [];
   if (d.deduct) for (const [colour, g] of Object.entries(d.gpp)) {
     const qty = Math.round(g * d.plates); if (qty <= 0) continue;
@@ -99,7 +99,7 @@ export const pendingWeigh = (o: Order, i: LineItem) => batchesSig.value.filter((
 /** Of those, the ones that used one of these spools: only they are covered by a weigh of those spools (other machines have their own spools). */
 export const pendingOn = (o: Order, i: LineItem, spoolIds: string[], self?: string) => pendingWeigh(o, i).filter((b) => b.id !== self && b.spoolIds?.some((id) => spoolIds.includes(id)));
 export function finishPlates(o: Order, k: number, runId: string, d: { plates: number; perPlate: number; wasted: number; spools: Record<string, string>; gpp: Record<string, number>; later?: boolean; hours?: number; /** why pieces failed */ reason?: string; /** optional: grams each part of a together-plate used */ partG?: Record<string, number> }): Order {
-  const i = o.items[k], p = lineProgress(o, i), b = batchesSig.value.find((x) => x.id === runId);
+  const i = o.items[k], p = lineProgress(o, i, undefined, true), b = batchesSig.value.find((x) => x.id === runId);
   const asPart = !!b?.part && !!i.parts?.length, was = asPart ? partPieces(i, batchesSig.value, o.no) : null;
   const pcs = d.plates * d.perPlate, bad = Math.min(d.wasted, pcs), grams: Record<string, number> = {}, cons: string[] = [];
   // Weighing now also covers every earlier run printed from these loaded spools.

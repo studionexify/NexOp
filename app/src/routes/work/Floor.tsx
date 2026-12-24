@@ -4,7 +4,7 @@ import { Fragment } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Thumb } from "../../ui/media";
 import { Button, isPhone, Sheet } from "../../ui";
-import { ordersSig, printersSig, filMasterSig, spoolsSig, batchesSig, shortDate, shrinkImage, storeMedia, patchOrder, type Order, type LineItem, type Spool, type Batch, spoolGross, runHours } from "../../data";
+import { ordersSig, printersSig, filMasterSig, spoolsSig, batchesSig, shortDate, shrinkImage, storeMedia, patchOrder, type Order, type LineItem, type Spool, type Batch, spoolGross, runHours, lineProgress } from "../../data";
 import { StockPanel } from "./StockPanel";
 import { PartsButton } from "./Parts";
 import { pieceGrams, loggedPc } from "../../data/stockPlan";
@@ -488,7 +488,7 @@ function EditColours({ o, onClose }: { o: Order; onClose: () => void }) {
 
 /** Fix any line item. Lower printed / wasted can return grams to stock. Delete removes from this sheet only. */
 function EditLines({ o, onClose }: { o: Order; onClose: () => void }) {
-  const [items, setItems] = useState<LineItem[]>(() => o.items.map((i) => { const f = floorLine(o, i); return { ...i, printed: f.printed + f.extra, failed: f.wasted }; }));
+  const [items, setItems] = useState<LineItem[]>(() => o.items.map((i) => { const f = lineProgress(o, i, undefined, true); return { ...i, printed: f.printed, failed: f.failed }; }));
   const [ask, setAsk] = useState<{ g: Record<string, number>; text: string } | null>(null);
   const put = (k: number, p: Partial<LineItem>) => setItems(items.map((x, j) => (j === k ? { ...x, ...p } : x)));
   const attach = async (k: number, file?: File | null) => { if (!file?.type.startsWith("image/")) return; const [full, thumb] = await Promise.all([shrinkImage(file, 1920, 0.72), shrinkImage(file, 160, 0.6)]); put(k, { img: storeMedia(full, `${o.no} ${items[k].name}`), thumb }); };
